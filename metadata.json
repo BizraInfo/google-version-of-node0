@@ -1,0 +1,8 @@
+{
+  "name": "BIZRA Node0 · Closed-Loop Agentic Orchestrator",
+  "description": "Operational workbench for BIZRA Node0 next steps, Definition of Done gates, FATE constitutional membrane, and recursive self-improvement closed-loop harness engineering.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -339,7 +339,7 @@ export const FateGateView: React.FC<FateGateViewProps> = ({
                 <th className="px-4 py-3 font-medium">Task</th>
                 <th className="px-4 py-3 font-medium">Station</th>
                 <th className="px-4 py-3 font-medium">Verdict</th>
-                <th className="px-4 py-3 font-medium">Reflex</th>
+                <th className="px-4 py-3 font-medium">Locality / Alg</th>
                 <th className="px-4 py-3 text-right font-medium">Ihsān</th>
                 <th className="px-4 py-3 font-medium">Prev Hash</th>
                 <th className="px-4 py-3 font-medium">Receipt Hash</th>
@@ -348,17 +348,17 @@ export const FateGateView: React.FC<FateGateViewProps> = ({
             <tbody className="divide-y divide-[var(--rule)]">
               {receipts.map((entry) => (
                 <tr key={entry.id} className="h-11 hover:bg-[#0F1626]/40">
-                  <td className="font-mono-tabular px-4 py-2 text-[#C9A962]">
+                  <td className="font-mono-tabular px-4 py-2 text-[#C9A962] whitespace-nowrap">
                     #{String(entry.sequence).padStart(4, '0')}
                   </td>
-                  <td className="font-mono-tabular px-4 py-2 text-[#F4EFE3]">
+                  <td className="font-mono-tabular px-4 py-2 text-[#F4EFE3] whitespace-nowrap">
                     {entry.taskId}
                   </td>
-                  <td className="font-mono-tabular px-4 py-2 text-[#C8BFA7]">
+                  <td className="font-mono-tabular px-4 py-2 text-[#C8BFA7] whitespace-nowrap">
                     {entry.station}
                   </td>
                   <td
-                    className={`font-mono-tabular px-4 py-2 font-medium ${
+                    className={`font-mono-tabular px-4 py-2 font-medium whitespace-nowrap ${
                       entry.verdict === 'PERMIT'
                         ? 'text-[#7BA098]'
                         : 'text-[#C38787]'
@@ -366,16 +366,22 @@ export const FateGateView: React.FC<FateGateViewProps> = ({
                   >
                     {entry.verdict}
                   </td>
-                  <td className="font-mono-tabular px-4 py-2 text-[#C8BFA7]">
-                    {entry.reflexRule}
+                  <td className="font-mono-tabular px-4 py-2 text-[11px] text-[#C8BFA7] whitespace-nowrap">
+                    {entry.evidenceLocality ?? 'LOCAL'} · {entry.sigAlg ?? 'ed25519-sim-v0.2'}
                   </td>
-                  <td className="font-mono-tabular px-4 py-2 text-right text-[#F4EFE3]">
+                  <td className="font-mono-tabular px-4 py-2 text-right text-[#F4EFE3] whitespace-nowrap">
                     {entry.ihsanScore.toFixed(2)}
                   </td>
-                  <td className="font-mono-tabular px-4 py-2 text-[#9A927B]">
+                  <td
+                    className="font-mono-tabular max-w-[140px] truncate px-4 py-2 text-[#9A927B]"
+                    title={entry.prevHash}
+                  >
                     {entry.prevHash}
                   </td>
-                  <td className="font-mono-tabular px-4 py-2 text-[#C9A962]">
+                  <td
+                    className="font-mono-tabular max-w-[160px] truncate px-4 py-2 text-[#C9A962]"
+                    title={entry.receiptHash}
+                  >
                     {entry.receiptHash}
                   </td>
                 </tr>

@@ -5,9 +5,12 @@ import type {
   FateEvaluationResult,
   ReflexRule,
 } from '../types/bizra';
+import { sha256Digest } from './canonicalCodec';
 
 export const IHSAN_DESIGN_FLOOR = 0.95;
 export const GINI_DESIGN_CAP = 0.35;
+export const GENESIS_ZERO_SHA256 =
+  'sha256:0000000000000000000000000000000000000000000000000000000000000000';
 
 const EPISTEMIC_LABELS: Record<EpistemicState, EpistemicLabel> = {
   V: 'VERIFIED',
@@ -20,20 +23,12 @@ export function getEpistemicLabel(state: EpistemicState): EpistemicLabel {
   return EPISTEMIC_LABELS[state];
 }
 
+/**
+ * Authoritative deterministic digest (Master Reference §17/§29):
+ * computes real cryptographic SHA-256 over the input string (`sha256:...`).
+ */
 export function computeDeterministicHash(payload: string): string {
-  // Deterministic 64-bit FNV-1a dual-lane digest formatted as a b3-style hex receipt commitment
-  let h1 = 0x811c9dc5;
-  let h2 = 0x9e3779b9;
-  for (let i = 0; i < payload.length; i++) {
-    const code = payload.charCodeAt(i);
-    h1 ^= code;
-    h1 = Math.imul(h1, 0x01000193);
-    h2 ^= (code + i) & 0xff;
-    h2 = Math.imul(h2, 0x85ebca6b);
-  }
-  const part1 = (h1 >>> 0).toString(16).padStart(8, '0');
-  const part2 = (h2 >>> 0).toString(16).padStart(8, '0');
-  return `b3:${part1}${part2}`;
+  return sha256Digest(payload);
 }
 
 export function canAuthorizeConsequentialEffect(state: EpistemicState): boolean {

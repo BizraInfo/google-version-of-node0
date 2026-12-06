@@ -20,12 +20,12 @@ interface FullSystemArchitectureCanvasProps {
 }
 
 const PAT_ORBIT_NODES = [
-  { id: 'P1', role: 'ATLAS', angleDeg: -90 },
-  { id: 'P2', role: 'ORACLE', angleDeg: -30 },
-  { id: 'P3', role: 'FORGE', angleDeg: 30 },
-  { id: 'P4', role: 'JUDGE', angleDeg: 90 },
-  { id: 'P5', role: 'CROWN', angleDeg: 150 },
-  { id: 'P6', role: 'HERALD', angleDeg: 210 },
+  { id: 'P1', role: 'Archivist', angleDeg: -90 },
+  { id: 'P2', role: 'Extractor', angleDeg: -30 },
+  { id: 'P3', role: 'Mapper', angleDeg: 30 },
+  { id: 'P4', role: 'Scout', angleDeg: 90 },
+  { id: 'P5', role: 'Apply', angleDeg: 150 },
+  { id: 'P6', role: 'Repro', angleDeg: 210 },
 ];
 
 const LOOP_STATIONS = [
@@ -45,13 +45,13 @@ const LAYER_INFO: {
 }[] = [
   {
     id: 'steward',
-    label: '01 · Steward & Haru',
-    spec: 'Human steward holds sovereign keys; Haru-4B runs full-duplex 7.5 Hz audio locally with zero cloud audio egress.',
+    label: '01 · Steward & Z Fold6',
+    spec: 'Human steward owns root identity (Node0 + Galaxy Z Fold6 companion with separate key, NOT Node1); Haru-4B 7.5 Hz audio is budgeted (+3.2 GB VRAM, DESIGNED_NOT_LIVE).',
   },
   {
     id: 'pat7',
-    label: '02 · PAT-7 Loop',
-    spec: 'Six specialist shards orbit P7 NEXUS across a bounded 7-station PD-UMSC loop calibrated before any crossing.',
+    label: '02 · PAT-7 + BAT',
+    spec: 'Archivist, Extractor, Cartographer, Scout, Applicability & Reproduction orbit P7 Scribe alongside ephemeral BAT execution swarms.',
   },
   {
     id: 'diffusion',
@@ -61,12 +61,12 @@ const LAYER_INFO: {
   {
     id: 'fate',
     label: '04 · FATE Membrane',
-    spec: 'Non-circular boundary inspecting CLAIM_MUST_BIND, ZANN_ZERO, RIBA_ZERO, Ihsān >= 0.95, and Gini <= 0.35.',
+    spec: 'Non-circular Lease v0.2 & Privacy Class Crossing guard enforcing CLAIM_MUST_BIND, ZANN_ZERO, CRYPTO-AGILITY-1A, and Zero-P2P Law.',
   },
   {
     id: 'sat3',
-    label: '05 · SAT-3 & Titan',
-    spec: 'Independent verifiers commit chained SHA-256/b3 receipts into URP0 WAL inside the 15.0 GB RTX 4090 ceiling.',
+    label: '05 · Singular URP · SAT-5',
+    spec: 'One Singular URP hosting SAT-5 × N (LOCAL at Node0 until Node1 exists); commits chained SHA-256 receipts under the 15.0 GB RTX 4090 ceiling.',
   },
 ];
 
@@ -132,7 +132,7 @@ export const FullSystemArchitectureCanvas: React.FC<
   } else {
     packetX = 430 + packetProgress * 335;
     packetColor = packetProgress > 0.48 ? '#7BA098' : '#C9A962';
-    packetStatusText = packetProgress > 0.48 ? 'SAT-3 VERIFIED' : 'CROSSING FATE';
+    packetStatusText = packetProgress > 0.48 ? 'SAT-5 (LOCAL)' : 'CROSSING FATE';
   }
 
   // Secondary packet from Steward (236,220) -> P7 (390,220)
@@ -223,7 +223,7 @@ export const FullSystemArchitectureCanvas: React.FC<
         <svg
           viewBox="0 0 1120 420"
           role="img"
-          aria-label="Animated end-to-end BIZRA Node0 architecture showing Steward & Haru-4B voice duplexer, PAT-7 specialist ring, Diffusion & HHMM reasoning, non-circular FATE Gate membrane, SAT-3 verifiers, URP0 WAL ledger, and MSI Titan 18 HX VRAM budget"
+          aria-label="Animated end-to-end BIZRA Node0 architecture showing Steward & Galaxy Z Fold6 companion, Haru-4B voice budget, PAT-7 Scribe ring & BAT swarm, Diffusion & HHMM reasoning, non-circular FATE Gate membrane, One Singular URP SAT-5 x N (LOCAL), SHA-256 WAL ledger, and MSI Titan 18 HX VRAM budget"
           className="mx-auto h-auto w-full max-w-[1180px]"
         >
           <defs>
@@ -322,10 +322,10 @@ export const FullSystemArchitectureCanvas: React.FC<
               x="46"
               y="196"
               fill="#7BA098"
-              fontSize="10"
+              fontSize="9.5"
               fontFamily="IBM Plex Mono, monospace"
             >
-              {haruActive ? 'HARU-4B · 7.5 Hz DUPLEX' : 'TEXT-FIRST TUI MODE'}
+              {haruActive ? 'HARU-4B (DESIGNED 7.5Hz)' : 'TEXT-FIRST TUI MODE'}
             </text>
             {Array.from({ length: 16 }, (_, idx) => {
               const barX = 48 + idx * 10.1;
@@ -348,10 +348,10 @@ export const FullSystemArchitectureCanvas: React.FC<
               x="46"
               y="282"
               fill="#9A927B"
-              fontSize="9"
+              fontSize="8.5"
               fontFamily="IBM Plex Mono, monospace"
             >
-              {haruActive ? '133 ms frame · Local PipeWire' : '0.0 GB acoustic allocation'}
+              {haruActive ? '133 ms profile · Not live here' : '0.0 GB acoustic allocation'}
             </text>
 
             {/* Zero Egress Seal */}
@@ -365,21 +365,21 @@ export const FullSystemArchitectureCanvas: React.FC<
             />
             <text
               x="46"
-              y="337"
+              y="335"
               fill="#C8BFA7"
-              fontSize="10"
+              fontSize="9.5"
               fontFamily="IBM Plex Mono, monospace"
             >
-              PRIVATE PAT MEMORY
+              Z FOLD6 COMPANION (NODE0)
             </text>
             <text
               x="46"
-              y="355"
+              y="353"
               fill="#9A927B"
-              fontSize="9"
+              fontSize="8.5"
               fontFamily="IBM Plex Mono, monospace"
             >
-              Lease required to cross
+              PRIVATE_LOCAL · Separate Key
             </text>
           </g>
 
@@ -411,10 +411,10 @@ export const FullSystemArchitectureCanvas: React.FC<
               x="276"
               y="56"
               fill="#C9A962"
-              fontSize="10"
+              fontSize="9.5"
               fontFamily="IBM Plex Mono, monospace"
             >
-              02 · DESIGN A · PAT-7 COUNCIL &amp; ACCM
+              02 · DESIGN A · PAT-7 + BAT SWARM
             </text>
 
             {/* Orbital Loop Ring */}
@@ -440,7 +440,7 @@ export const FullSystemArchitectureCanvas: React.FC<
               opacity="0.7"
             />
 
-            {/* Edges from orbit shards to P7 NEXUS */}
+            {/* Edges from orbit shards to P7 Scribe */}
             {PAT_ORBIT_NODES.map((node, idx) => {
               const rad = (node.angleDeg * Math.PI) / 180;
               const nx = cx + Math.cos(rad) * rOrbit;
@@ -457,9 +457,9 @@ export const FullSystemArchitectureCanvas: React.FC<
                     strokeWidth={isActive ? 1.8 : 1}
                   />
                   <rect
-                    x={nx - 30}
+                    x={nx - 32}
                     y={ny - 15}
-                    width="60"
+                    width="64"
                     height="30"
                     fill={isActive ? '#172136' : '#020408'}
                     stroke={isActive ? '#C9A962' : 'rgba(244,239,227,0.24)'}
@@ -481,7 +481,7 @@ export const FullSystemArchitectureCanvas: React.FC<
                     y={ny + 9}
                     textAnchor="middle"
                     fill="#9A927B"
-                    fontSize="7.5"
+                    fontSize="7"
                     fontFamily="IBM Plex Mono, monospace"
                   >
                     {node.role}
@@ -490,7 +490,7 @@ export const FullSystemArchitectureCanvas: React.FC<
               );
             })}
 
-            {/* P7 NEXUS Core & HyperGraph SNR Hub */}
+            {/* P7 Scribe Core & HyperGraph SNR Hub */}
             <g
               onClick={(e) => {
                 e.stopPropagation();
@@ -512,7 +512,7 @@ export const FullSystemArchitectureCanvas: React.FC<
                 fontWeight="600"
                 fontFamily="IBM Plex Mono, monospace"
               >
-                P7 NEXUS
+                P7 SCRIBE
               </text>
               <text
                 x={cx}
@@ -532,10 +532,10 @@ export const FullSystemArchitectureCanvas: React.FC<
               y="368"
               textAnchor="middle"
               fill="#C8BFA7"
-              fontSize="10"
+              fontSize="9.5"
               fontFamily="IBM Plex Mono, monospace"
             >
-              STATION: {LOOP_STATIONS[activeStationIndex]} · HYSTERESIS LOCKED
+              {LOOP_STATIONS[activeStationIndex]} · BAT EPHEMERAL SWARM
             </text>
           </g>
 
@@ -679,13 +679,13 @@ export const FullSystemArchitectureCanvas: React.FC<
               x="758"
               y="56"
               fill="#7BA098"
-              fontSize="10"
+              fontSize="9.5"
               fontFamily="IBM Plex Mono, monospace"
             >
-              05 · DESIGN B · SAT-3, URP0 WAL &amp; TITAN 18 HX
+              05 · ONE SINGULAR URP · SAT-5 × N (LOCAL)
             </text>
 
-            {/* SAT-3 Independent Verifier Cluster */}
+            {/* SAT-5 x N Verifier Cluster */}
             <rect
               x="758"
               y="72"
@@ -698,29 +698,29 @@ export const FullSystemArchitectureCanvas: React.FC<
               x="772"
               y="95"
               fill="#7BA098"
-              fontSize="11"
+              fontSize="10.5"
               fontWeight="600"
               fontFamily="IBM Plex Mono, monospace"
             >
-              SAT-3 DUAL-BOUNDARY VERIFIERS
+              SAT-5 × N CELL 0 (LOCAL) · NO-P2P LAW
             </text>
             <text
               x="772"
               y="114"
               fill="#C8BFA7"
-              fontSize="9.5"
+              fontSize="8.5"
               fontFamily="IBM Plex Mono, monospace"
             >
-              S1 SENTINEL · S2 ORACLE · S3 LEDGER
+              Provenance · Consent · Ethics · Security · Gov
             </text>
             <text
               x="772"
               y="132"
               fill="#9A927B"
-              fontSize="9"
+              fontSize="8.5"
               fontFamily="IBM Plex Mono, monospace"
             >
-              Non-circular boundary: zero self-attestation
+              Quarantined until Node1 cross-reproduction
             </text>
 
             {/* Hash-Chained URP0 WAL Ledger */}
@@ -740,7 +740,7 @@ export const FullSystemArchitectureCanvas: React.FC<
               fontWeight="600"
               fontFamily="IBM Plex Mono, monospace"
             >
-              URP0 ATOMIC WAL LEDGER ({receipts.length} RECEIPTS)
+              URP0 ATOMIC SHA-256 WAL ({receipts.length} RECEIPTS)
             </text>
             {[0, 1, 2].map((bIdx) => {
               const bx = 772 + bIdx * 98;
@@ -770,10 +770,10 @@ export const FullSystemArchitectureCanvas: React.FC<
                     x={bx + 8}
                     y="231"
                     fill="#9A927B"
-                    fontSize="8"
+                    fontSize="7.5"
                     fontFamily="IBM Plex Mono, monospace"
                   >
-                    {rcpt ? rcpt.receiptHash.slice(0, 11) : 'b3:chained'}
+                    {rcpt ? `${rcpt.receiptHash.slice(0, 13)}` : 'sha256:chain'}
                   </text>
                 </g>
               );

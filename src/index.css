@@ -57,6 +57,21 @@
   font-variant-numeric: tabular-nums;
 }
 
+.obsidian-feather-mask {
+  -webkit-mask-image: radial-gradient(
+    ellipse 78% 82% at 50% 50%,
+    #000 58%,
+    rgba(0, 0, 0, 0.72) 76%,
+    transparent 99%
+  );
+  mask-image: radial-gradient(
+    ellipse 78% 82% at 50% 50%,
+    #000 58%,
+    rgba(0, 0, 0, 0.72) 76%,
+    transparent 99%
+  );
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

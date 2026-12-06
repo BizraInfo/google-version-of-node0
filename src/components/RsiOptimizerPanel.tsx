@@ -156,6 +156,55 @@ export const RsiOptimizerPanel: React.FC<RsiOptimizerPanelProps> = ({
         </div>
       </div>
 
+      {/* 8-Dimensional Verified-Reward Episode (bizra.verified_reward_episode.v1) */}
+      {report.verifiedRewardEpisode && (
+        <div className="border border-[var(--rule)] bg-[#020408] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rule)] pb-2.5 font-mono-tabular text-[11px]">
+            <span className="text-[#C9A962] font-semibold">
+              {report.verifiedRewardEpisode.schema} · {report.verifiedRewardEpisode.episode_id}
+            </span>
+            <div className="flex flex-wrap items-center gap-3 text-[#C8BFA7]">
+              <span>
+                calibration:{' '}
+                <strong className="text-[#D4A574]">
+                  {report.verifiedRewardEpisode.calibration}
+                </strong>
+              </span>
+              <span>
+                human_promotion_required:{' '}
+                <strong className="text-[#7BA098]">
+                  {String(report.verifiedRewardEpisode.human_promotion_required)}
+                </strong>
+              </span>
+              <span>
+                promotion_allowed:{' '}
+                <strong className="text-[#C38787]">
+                  {String(report.verifiedRewardEpisode.promotion_allowed)}
+                </strong>
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-8">
+            {Object.entries(report.verifiedRewardEpisode.dimensions).map(
+              ([dimKey, dimVal]) => (
+                <div
+                  key={dimKey}
+                  className="border border-[var(--rule)] bg-[#070C18] px-2.5 py-2"
+                >
+                  <div className="font-mono-tabular truncate text-[10px] uppercase text-[#9A927B]">
+                    {dimKey.replace('_', ' ')}
+                  </div>
+                  <div className="font-mono-tabular mt-0.5 text-sm font-semibold text-[#F4EFE3]">
+                    {dimVal.toFixed(2)}
+                  </div>
+                </div>
+              )
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Main Split: Optimized Sequence + Actionable Recommendations */}
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Recommended Execution Sequence */}

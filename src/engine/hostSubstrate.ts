@@ -1,5 +1,9 @@
+import type { TruthStatusLabel } from './canonicalCodec';
+import { GALAXY_ZFOLD6_COMPANION } from './genesisCanon';
+
 export interface HostHardwareSpec {
   deviceModel: string;
+  companionDevice: string;
   os: string;
   cpuModel: string;
   cpuCores: number;
@@ -36,6 +40,7 @@ export interface AllocationCheckResult {
 
 export const TITAN_18_HX_SPEC: HostHardwareSpec = {
   deviceModel: 'MSI Titan 18 HX',
+  companionDevice: `${GALAXY_ZFOLD6_COMPANION.model} (Companion of Node0, NOT Node1)`,
   os: 'Linux (Kernel Isolated cgroups v2)',
   cpuModel: 'Intel Core i9-14900HX',
   cpuCores: 24,
@@ -46,6 +51,19 @@ export const TITAN_18_HX_SPEC: HostHardwareSpec = {
   totalStorageTb: 4,
 };
 
+export const OLLAMA_BASELINE_MODELS = [
+  {
+    name: 'gemma4:26b-bizra-16k',
+    role: 'Measured Sovereign Node0 Primary Model',
+    truthStatus: 'MEASURED' as TruthStatusLabel,
+  },
+  {
+    name: 'gemma4:e4b',
+    role: 'Measured Fast Local Triage / Edge Companion Model',
+    truthStatus: 'MEASURED' as TruthStatusLabel,
+  },
+];
+
 export const HARU_4B_VOICE_SPEC = {
   repo: 'higurashi-ai/Haru-4B',
   ggufPort: 'sakasegawa/Haru-4B-GGUF',
@@ -55,23 +73,25 @@ export const HARU_4B_VOICE_SPEC = {
   license: 'Apache-2.0',
   vramEstimateGb: 3.2,
   arabicPrimarySupported: false,
-  roleBoundary: 'P6 HERALD acoustic duplexer only; FATE + SAT hold gate authority',
+  truthStatus: 'DESIGNED_NOT_LIVE' as TruthStatusLabel,
+  roleBoundary:
+    'PAT-7 Scribe acoustic scenario only (DESIGNED_NOT_LIVE); FATE + SAT hold gate authority',
 };
 
 export const DEFAULT_WORKLOAD_PROFILE: Node0WorkloadProfile = {
-  localModelVramGb: 9.5, // Quantized 14B Q4_K_M sovereign model
-  kvCacheVramGb: 3.0,    // Bounded context window KV cache
-  embedderVramGb: 1.2,   // P2 Oracle local vector embedder
-  haruVoiceVramGb: 0,    // Optional Haru-4B-GGUF full-duplex voice (+3.2 GB)
-  patShardRamGb: 32,     // Isolated PAT-7 actor memory + local repos
-  satSandboxRamGb: 24,   // Isolated SAT-5 verifier cgroup + test runners
-  walBufferRamGb: 16,    // Append-only WAL + replay snapshot ring buffer
-  tickIntervalMs: 250,   // 4 Hz deterministic PD-UMSC control tick
-  maxLoopIterations: 3,  // Bounded closed-loop pass ceiling
+  localModelVramGb: 9.5, // Quantized sovereign model profile
+  kvCacheVramGb: 3.0, // Bounded context window KV cache
+  embedderVramGb: 1.2, // PAT-2 Extractor local vector embedder
+  haruVoiceVramGb: 0, // Optional Haru-4B-GGUF scenario (+3.2 GB, DESIGNED_NOT_LIVE)
+  patShardRamGb: 32, // Isolated PAT-7 + BAT actor memory + local repos
+  satSandboxRamGb: 24, // Isolated SAT-5 (LOCAL) verifier cgroup + test runners
+  walBufferRamGb: 16, // Append-only SHA-256 WAL + replay snapshot ring buffer
+  tickIntervalMs: 250, // 4 Hz deterministic PD-UMSC control tick
+  maxLoopIterations: 3, // Bounded closed-loop pass ceiling
 };
 
 export const VRAM_SAFETY_CEILING_GB = 15.0; // Leave 1.0 GB for Linux/display driver stability
-export const RAM_OS_RESERVE_MIN_GB = 16.0;  // Minimum reserve for Linux kernel & page cache
+export const RAM_OS_RESERVE_MIN_GB = 16.0; // Minimum reserve for Linux kernel & page cache
 
 export function evaluateHostAllocation(
   spec: HostHardwareSpec,
@@ -139,7 +159,7 @@ export const STORAGE_PARTITIONS = [
   {
     mount: '/var/lib/bizra/wal-ledger',
     quotaGb: 512,
-    purpose: 'Append-only WAL, b3 receipt chain & MMORPG-style deterministic event replay log',
+    purpose: 'Append-only WAL, SHA-256 canonical-json.v1 receipt chain & deterministic replay log',
   },
   {
     mount: '/var/lib/bizra/pat-shards',
@@ -149,12 +169,12 @@ export const STORAGE_PARTITIONS = [
   {
     mount: '/var/lib/bizra/models',
     quotaGb: 512,
-    purpose: 'Pinned sovereign local weights (GGUF/Safetensors) verified by SHA-256 manifest',
+    purpose: 'Pinned sovereign local weights (GGUF/Ollama) verified by SHA-256 manifest',
   },
   {
     mount: '/var/lib/bizra/sat-sandbox',
     quotaGb: 1024,
-    purpose: 'Ephemeral SAT-5 verification containers, snapshots & build artifacts',
+    purpose: 'Ephemeral SAT-5 (LOCAL) verification containers, snapshots & build artifacts',
   },
   {
     mount: '/home/node0-host',
@@ -181,6 +201,7 @@ export const LIVE_NODE0_RUNTIME = {
   stagedCandidateCommit: '8f619f7e',
   stagedCandidateFiles: 5977,
   qualificationSummary: '10,769 unit · 10,886 check · 95.49% lines · Exit 0',
+  companionDevice: GALAXY_ZFOLD6_COMPANION,
   nvmeDataVolume: {
     mount: '/data',
     device: '/dev/nvme1n1p1',
@@ -234,4 +255,3 @@ export const LIVE_NODE0_RUNTIME = {
     },
   ] as LiveSystemdUnit[],
 };
-

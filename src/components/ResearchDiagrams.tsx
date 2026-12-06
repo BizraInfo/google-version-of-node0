@@ -10,13 +10,13 @@ interface Node0MembraneFigureProps {
 }
 
 const SHARD_COORDS = [
-  { id: 'P1', role: 'ATLAS', x: 165, y: 82 },
-  { id: 'P2', role: 'ORACLE', x: 300, y: 54 },
-  { id: 'P3', role: 'FORGE', x: 435, y: 82 },
-  { id: 'P4', role: 'JUDGE', x: 475, y: 174 },
-  { id: 'P5', role: 'CROWN', x: 375, y: 238 },
-  { id: 'P6', role: 'HERALD', x: 225, y: 238 },
-  { id: 'S1', role: 'SAT-3', x: 125, y: 174 },
+  { id: 'P1', role: 'Archivist', x: 165, y: 82 },
+  { id: 'P2', role: 'Extractor', x: 300, y: 54 },
+  { id: 'P3', role: 'Cartographer', x: 435, y: 82 },
+  { id: 'P4', role: 'Scout', x: 475, y: 174 },
+  { id: 'P5', role: 'Applicability', x: 375, y: 238 },
+  { id: 'P6', role: 'Reproduction', x: 225, y: 238 },
+  { id: 'SAT', role: 'SAT-5 (LOCAL)', x: 125, y: 174 },
 ];
 
 export const Node0MembraneFigure: React.FC<Node0MembraneFigureProps> = ({
@@ -54,11 +54,11 @@ export const Node0MembraneFigure: React.FC<Node0MembraneFigureProps> = ({
           </span>
           <span aria-hidden="true" className="hidden sm:inline">·</span>
           <span>
-            active hop: {activeShard.id} {activeShard.role} → P7 NEXUS
+            active hop: {activeShard.id} {activeShard.role} → P7 SCRIBE
           </span>
           <span aria-hidden="true" className="hidden sm:inline">·</span>
           <span className="text-[#7BA098]">
-            {haruActive ? 'Haru-4B 7.5 Hz Duplex' : 'Text-First TUI'}
+            {haruActive ? 'Haru-4B Profile (DESIGNED_NOT_LIVE)' : 'Text-First TUI'}
           </span>
         </div>
 
@@ -86,7 +86,7 @@ export const Node0MembraneFigure: React.FC<Node0MembraneFigureProps> = ({
         <svg
           viewBox="0 0 600 280"
           role="img"
-          aria-label="Isometric architecture diagram of BIZRA Node0 PAT-7 shards circling the central P7 NEXUS and FATE Gate membrane"
+          aria-label="Isometric architecture diagram of BIZRA Node0 PAT-7 shards circling the central P7 SCRIBE and FATE Gate membrane"
           className="mx-auto h-auto w-full max-w-[680px]"
         >
           <defs>
@@ -119,7 +119,7 @@ export const Node0MembraneFigure: React.FC<Node0MembraneFigureProps> = ({
             strokeWidth="1"
           />
 
-          {/* Connections from each shard to center NEXUS/FATE core */}
+          {/* Connections from each shard to center SCRIBE/FATE core */}
           {SHARD_COORDS.map((node, idx) => {
             const isActive = idx === activeShardIdx;
             return (
@@ -174,7 +174,7 @@ export const Node0MembraneFigure: React.FC<Node0MembraneFigureProps> = ({
               fontSize="8"
               fontFamily="IBM Plex Mono, monospace"
             >
-              P7 NEXUS
+              P7 SCRIBE
             </text>
           </g>
 
@@ -218,7 +218,7 @@ export const Node0MembraneFigure: React.FC<Node0MembraneFigureProps> = ({
 
       <figcaption className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--rule)] pt-3 text-xs text-[#9A927B]">
         <span>
-          Figure 1 · Sovereign PAT-7 specialist shards synchronized across the non-circular SAT-3 / FATE verification membrane.
+          Figure 1 · Sovereign PAT-7 specialist shards synchronized across the Singular URP SAT-5 × N (LOCAL) / FATE verification membrane.
         </span>
         <span className="font-mono-tabular text-[#C8BFA7]">
           {verifiedCount}/{totalTasks} DoD Verified · {receiptCount} Chained Receipts

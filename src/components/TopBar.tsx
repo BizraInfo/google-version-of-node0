@@ -5,10 +5,13 @@ export type AppView =
   | 'install'
   | 'overview'
   | 'dema'
+  | 'memory'
   | 'loop'
   | 'tasks'
   | 'gate'
   | 'audit'
+  | 'genesis'
+  | 'rasl'
   | 'blueprint';
 
 interface TopBarProps {
@@ -18,16 +21,50 @@ interface TopBarProps {
 }
 
 const NAV_ITEMS: { id: AppView; label: string; groupMatch?: AppView[] }[] = [
-  { id: 'blueprint', label: 'Atlas' },
-  { id: 'install', label: 'Install' },
-  { id: 'dema', label: 'Bond Wizard' },
-  { id: 'loop', label: 'Closed Loop' },
+  { id: 'landing', label: 'Home' },
+  { id: 'dema', label: 'Talk' },
+  { id: 'memory', label: 'Memory' },
   {
     id: 'overview',
-    label: 'Workbench',
-    groupMatch: ['overview', 'tasks', 'gate', 'audit'],
+    label: 'Workshop',
+    groupMatch: ['overview', 'loop', 'tasks', 'gate', 'audit', 'genesis', 'rasl', 'blueprint'],
   },
+  { id: 'install', label: 'Install' },
 ];
+
+export const SeedOfLifeMark: React.FC<{ className?: string }> = ({
+  className = 'h-7 w-7',
+}) => (
+  <svg
+    viewBox="0 0 64 64"
+    fill="none"
+    aria-hidden="true"
+    className={className}
+  >
+    <circle
+      cx="32"
+      cy="32"
+      r="28"
+      stroke="#C9A962"
+      strokeOpacity="0.45"
+      strokeWidth="1"
+    />
+    <circle
+      cx="32"
+      cy="32"
+      r="11.5"
+      stroke="#C9A962"
+      strokeWidth="1.2"
+    />
+    <circle cx="32" cy="20.5" r="11.5" stroke="#C9A962" strokeOpacity="0.82" strokeWidth="1" />
+    <circle cx="41.96" cy="26.25" r="11.5" stroke="#C9A962" strokeOpacity="0.82" strokeWidth="1" />
+    <circle cx="41.96" cy="37.75" r="11.5" stroke="#C9A962" strokeOpacity="0.82" strokeWidth="1" />
+    <circle cx="32" cy="43.5" r="11.5" stroke="#C9A962" strokeOpacity="0.82" strokeWidth="1" />
+    <circle cx="22.04" cy="37.75" r="11.5" stroke="#C9A962" strokeOpacity="0.82" strokeWidth="1" />
+    <circle cx="22.04" cy="26.25" r="11.5" stroke="#C9A962" strokeOpacity="0.82" strokeWidth="1" />
+    <circle cx="32" cy="32" r="2.2" fill="#C9A962" />
+  </svg>
+);
 
 export const TopBar: React.FC<TopBarProps> = ({
   activeView,
@@ -40,9 +77,10 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           type="button"
           onClick={() => onSelectView('landing')}
-          className="font-display text-xl font-semibold tracking-tight text-[#C9A962] whitespace-nowrap shrink-0 hover:text-[#F4EFE3] transition-colors"
+          className="inline-flex items-center gap-2.5 font-display text-xl font-semibold tracking-tight text-[#C9A962] whitespace-nowrap shrink-0 hover:text-[#F4EFE3] transition-colors"
         >
-          BIZRA Node0
+          <SeedOfLifeMark className="h-6 w-6 shrink-0" />
+          <span>BIZRA Node0</span>
         </button>
 
         <nav
@@ -59,7 +97,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                 type="button"
                 onClick={() => onSelectView(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`border-b-2 py-1 text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 ${
+                className={`border-b-2 py-1 text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${
                   isActive
                     ? 'border-[#C9A962] text-[#F4EFE3]'
                     : 'border-transparent text-[#9A927B] hover:text-[#F4EFE3]'

@@ -5,9 +5,12 @@ import { ClosedLoopView } from './components/ClosedLoopView';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { DemaOnboardingView } from './components/DemaOnboardingView';
 import { FateGateView } from './components/FateGateView';
+import { GenesisUrpView } from './components/GenesisUrpView';
 import { InstallView } from './components/InstallView';
 import { LandingView } from './components/LandingView';
+import { MemoryVaultView } from './components/MemoryVaultView';
 import { OverviewView } from './components/OverviewView';
+import { RaslHorologyView } from './components/RaslHorologyView';
 import { TaskDodView } from './components/TaskDodView';
 import { TopBar, type AppView } from './components/TopBar';
 import {
@@ -15,14 +18,27 @@ import {
   INITIAL_NODE0_TASKS,
   INITIAL_RECEIPTS,
 } from './data/node0SeedData';
+import type { ThirtySecondWizardLaunchResult } from './engine/bizraCanonInfo';
 import {
   DEFAULT_BONDED_PERSONA,
   DEFAULT_ONBOARDING_STATE,
   INITIAL_ASK_HISTORY,
+  INITIAL_OUTBOX_ACTIONS,
+  INITIAL_VAULT_DOCUMENTS,
   buildInitialFullState,
-  runDemaExtractiveAsk,
+  upgradeNode0SeasonRelease,
 } from './engine/demaLifecycle';
-import { computeDeterministicHash, evaluateFateGate } from './engine/fateGate';
+import {
+  computeDeterministicHash,
+  evaluateFateGate,
+  GENESIS_ZERO_SHA256,
+} from './engine/fateGate';
+import {
+  buildGenesisRootEnvelope,
+  GALAXY_ZFOLD6_COMPANION,
+  sealGenesisBlockZero,
+  type GenesisSealResult,
+} from './engine/genesisCanon';
 import {
   createInitialLoopState,
   evaluateTaskDod,
@@ -31,15 +47,24 @@ import {
   selectNextOptimalTaskId,
   stepClosedLoop,
 } from './engine/loopOrchestrator';
+import {
+  authorizeOutboxAction,
+  rollbackOutboxAction,
+  synthesizeGroundedMissionWithVault,
+} from './engine/memoryVault';
 import type {
   AccmWorldModel,
   AskTurn,
   BondedPersona,
   FateEvaluationInput,
+  GenesisRootStateSnapshot,
   Node0FullState,
   NodeTask,
   OnboardingState,
+  OutboxAction,
   ReceiptEntry,
+  SeasonMigrationResult,
+  VaultDocument,
 } from './types/bizra';
 
 const STORAGE_KEY = 'bizra_node0_workbench_v3';
@@ -56,10 +81,12 @@ function loadInitialState(): Node0FullState {
         parsed.gateInput &&
         parsed.model
       ) {
+        const persona = parsed.persona ?? DEFAULT_BONDED_PERSONA;
+        const onboarding = parsed.onboarding ?? DEFAULT_ONBOARDING_STATE;
         return {
           version: 1,
-          onboarding: parsed.onboarding ?? DEFAULT_ONBOARDING_STATE,
-          persona: parsed.persona ?? DEFAULT_BONDED_PERSONA,
+          onboarding,
+          persona,
           tasks: parsed.tasks,
           receipts: parsed.receipts,
           gateInput: parsed.gateInput,
@@ -67,6 +94,27 @@ function loadInitialState(): Node0FullState {
           askHistory: Array.isArray(parsed.askHistory)
             ? parsed.askHistory
             : INITIAL_ASK_HISTORY,
+          genesisRoot:
+            parsed.genesisRoot ??
+            buildGenesisRootEnvelope({
+              ownerHandle: persona.ownerHandle,
+              nodeName: persona.nodeName,
+              hardwareLabel: persona.hostHardware,
+              companionModel:
+                persona.companionDevice ?? GALAXY_ZFOLD6_COMPANION.model,
+              consumed: Boolean(onboarding.checklist.genesisSealed),
+              sealedAt: onboarding.completedAt,
+            }),
+          vaultDocuments: Array.isArray(parsed.vaultDocuments)
+            ? parsed.vaultDocuments
+            : INITIAL_VAULT_DOCUMENTS,
+          outboxActions: Array.isArray(parsed.outboxActions)
+            ? parsed.outboxActions
+            : INITIAL_OUTBOX_ACTIONS,
+          selectedModelId:
+            typeof parsed.selectedModelId === 'string' && parsed.selectedModelId.trim()
+              ? parsed.selectedModelId
+              : 'gemma4-12b-local',
         };
       }
     }
@@ -96,10 +144,38 @@ export default function App() {
     initial.onboarding
   );
   const [askHistory, setAskHistory] = useState<AskTurn[]>(initial.askHistory);
+  const [vaultDocuments, setVaultDocuments] = useState<VaultDocument[]>(
+    initial.vaultDocuments ?? INITIAL_VAULT_DOCUMENTS
+  );
+  const [outboxActions, setOutboxActions] = useState<OutboxAction[]>(
+    initial.outboxActions ?? INITIAL_OUTBOX_ACTIONS
+  );
+  const [selectedModelId, setSelectedModelId] = useState<string>(
+    initial.selectedModelId ?? 'gemma4-12b-local'
+  );
+  const [genesisRoot, setGenesisRoot] = useState<GenesisRootStateSnapshot>(
+    () =>
+      initial.genesisRoot ??
+      buildGenesisRootEnvelope({
+        ownerHandle: initial.persona.ownerHandle,
+        nodeName: initial.persona.nodeName,
+        hardwareLabel: initial.persona.hostHardware,
+        companionModel:
+          initial.persona.companionDevice ?? GALAXY_ZFOLD6_COMPANION.model,
+        consumed: Boolean(initial.onboarding.checklist.genesisSealed),
+        sealedAt: initial.onboarding.completedAt,
+      })
+  );
+  const [seasonMigration, setSeasonMigration] =
+    useState<SeasonMigrationResult | null>(initial.seasonMigration ?? null);
   const [serverHealthy, setServerHealthy] = useState<boolean | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const serverHydratedRef = useRef(false);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [activeView]);
 
   // Hydrate persisted full-stack WAL state and health from Express backend
   useEffect(() => {
@@ -127,6 +203,13 @@ export default function App() {
           if (remote.persona) setPersona(remote.persona);
           if (remote.onboarding) setOnboarding(remote.onboarding);
           if (Array.isArray(remote.askHistory)) setAskHistory(remote.askHistory);
+          if (remote.genesisRoot) setGenesisRoot(remote.genesisRoot);
+          if (remote.seasonMigration) setSeasonMigration(remote.seasonMigration);
+          if (Array.isArray(remote.vaultDocuments)) setVaultDocuments(remote.vaultDocuments);
+          if (Array.isArray(remote.outboxActions)) setOutboxActions(remote.outboxActions);
+          if (typeof remote.selectedModelId === 'string' && remote.selectedModelId.trim()) {
+            setSelectedModelId(remote.selectedModelId);
+          }
         }
       } catch {
         if (!cancelled) setServerHealthy(false);
@@ -152,6 +235,11 @@ export default function App() {
       gateInput,
       model,
       askHistory,
+      genesisRoot,
+      vaultDocuments,
+      outboxActions,
+      selectedModelId,
+      ...(seasonMigration ? { seasonMigration } : {}),
     };
 
     try {
@@ -177,7 +265,20 @@ export default function App() {
     }, 180);
 
     return () => window.clearTimeout(timer);
-  }, [tasks, receipts, gateInput, model, persona, onboarding, askHistory]);
+  }, [
+    tasks,
+    receipts,
+    gateInput,
+    model,
+    persona,
+    onboarding,
+    askHistory,
+    genesisRoot,
+    seasonMigration,
+    vaultDocuments,
+    outboxActions,
+    selectedModelId,
+  ]);
 
   const gateResult = useMemo(() => evaluateFateGate(gateInput), [gateInput]);
 
@@ -296,6 +397,13 @@ export default function App() {
         case '8':
           setActiveView('audit');
           break;
+        case '9':
+          setActiveView('genesis');
+          break;
+        case 'm':
+        case 'M':
+          setActiveView('memory');
+          break;
         default:
           break;
       }
@@ -365,7 +473,7 @@ export default function App() {
 
     const seq = receipts.length + 1;
     const prevHash =
-      receipts.length > 0 ? receipts[0].receiptHash : 'b3:0000000000000000';
+      receipts.length > 0 ? receipts[0].receiptHash : GENESIS_ZERO_SHA256;
     const verdict =
       evaluation.nextStatus === 'VERIFIED'
         ? 'PERMIT'
@@ -384,6 +492,10 @@ export default function App() {
       receiptHash: computeDeterministicHash(
         `${seq}|${target.code}|GATE_CHECK|${verdict}|${prevHash}`
       ),
+      sigAlg: 'ed25519-sim-v0.2',
+      privacyClass: 'LOCAL_PROOF',
+      evidenceLocality: 'LOCAL',
+      blockFamily: 'FATE_GATE_VERDICT',
       summary: `DoD Gate check for ${target.code}: ${evaluation.passedCount}/${evaluation.totalCount} passed -> ${evaluation.nextStatus}.`,
     };
     setReceipts((prev) => [newReceipt, ...prev]);
@@ -396,7 +508,7 @@ export default function App() {
   const handleCommitReceipt = () => {
     const seq = receipts.length + 1;
     const prevHash =
-      receipts.length > 0 ? receipts[0].receiptHash : 'b3:0000000000000000';
+      receipts.length > 0 ? receipts[0].receiptHash : GENESIS_ZERO_SHA256;
     const newReceipt: ReceiptEntry = {
       id: `rcpt-${String(seq).padStart(4, '0')}`,
       sequence: seq,
@@ -411,6 +523,10 @@ export default function App() {
       receiptHash: computeDeterministicHash(
         `${seq}|${gateInput.claimId}|GATE_CHECK|${gateResult.verdict}|${prevHash}`
       ),
+      sigAlg: 'ed25519-sim-v0.2',
+      privacyClass: 'LOCAL_PROOF',
+      evidenceLocality: 'LOCAL',
+      blockFamily: 'FATE_GATE_VERDICT',
       summary: gateResult.reason,
     };
     setReceipts((prev) => [newReceipt, ...prev]);
@@ -426,9 +542,26 @@ export default function App() {
       ? [payload.newReceipt, ...receipts]
       : receipts;
 
+    const sealedGenesis = sealGenesisBlockZero({
+      existingEnvelope: genesisRoot.genesis_authority.consumed
+        ? genesisRoot
+        : buildGenesisRootEnvelope({
+            ownerHandle: payload.persona.ownerHandle,
+            nodeName: payload.persona.nodeName,
+            hardwareLabel: payload.persona.hostHardware,
+            companionModel:
+              payload.persona.companionDevice ?? GALAXY_ZFOLD6_COMPANION.model,
+            consumed: false,
+            sealedAt: null,
+          }),
+      timestamp: payload.onboarding.completedAt ?? new Date().toISOString(),
+    });
+    const nextGenesisRoot = sealedGenesis.envelope;
+
     setPersona(payload.persona);
     setOnboarding(payload.onboarding);
     setModel(payload.nextModel);
+    setGenesisRoot(nextGenesisRoot);
     if (payload.newReceipt) {
       setReceipts(nextReceipts);
     }
@@ -442,6 +575,10 @@ export default function App() {
       gateInput,
       model: payload.nextModel,
       askHistory,
+      genesisRoot: nextGenesisRoot,
+      vaultDocuments,
+      outboxActions,
+      selectedModelId,
     };
 
     fetch('/api/node0/onboarding', {
@@ -465,15 +602,136 @@ export default function App() {
       });
   };
 
-  const handleSubmitAsk = (query: string) => {
-    const turn = runDemaExtractiveAsk({
-      query,
+  const handleSealGenesis = useCallback(async (): Promise<GenesisSealResult> => {
+    const timestamp = new Date().toISOString();
+    try {
+      const res = await fetch('/api/genesis/seal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ timestamp }),
+      });
+      const body = (await res.json()) as {
+        ok?: boolean;
+        result?: GenesisSealResult;
+        errorCode?: GenesisSealResult['errorCode'];
+        envelope?: { state?: Partial<Node0FullState> } | GenesisRootStateSnapshot;
+        detail?: string;
+      };
+      if (res.ok && body.result) {
+        setGenesisRoot(body.result.envelope);
+        setOnboarding((prev) => ({
+          ...prev,
+          checklist: { ...prev.checklist, genesisSealed: true },
+        }));
+        return body.result;
+      }
+      if (body.errorCode) {
+        return {
+          ok: false,
+          errorCode: body.errorCode,
+          envelope:
+            (body.envelope as GenesisRootStateSnapshot) ?? genesisRoot,
+          detail:
+            body.detail ??
+            'One-time Genesis authority already consumed on server.',
+        };
+      }
+    } catch {
+      // Fall back to pure deterministic seal when running offline
+    }
+
+    const localRes = sealGenesisBlockZero({
+      existingEnvelope: genesisRoot,
+      timestamp,
+    });
+    if (localRes.ok) {
+      setGenesisRoot(localRes.envelope);
+      setOnboarding((prev) => ({
+        ...prev,
+        checklist: { ...prev.checklist, genesisSealed: true },
+      }));
+    }
+    return localRes;
+  }, [genesisRoot]);
+
+  const handleSubmitAsk = (params: {
+    query: string;
+    modelId: string;
+    remoteAnswerText?: string | null;
+    piLoopPasses?: number;
+  }) => {
+    const synth = synthesizeGroundedMissionWithVault({
+      query: params.query,
+      docs: vaultDocuments,
       persona,
       tasks,
       receipts,
+      modelId: params.modelId,
+      remoteAnswerText: params.remoteAnswerText,
+      piLoopPasses: params.piLoopPasses,
       timestamp: new Date().toISOString(),
     });
-    setAskHistory((prev) => [turn, ...prev].slice(0, 12));
+    setAskHistory((prev) => [synth.turn, ...prev].slice(0, 12));
+    setOutboxActions((prev) => [synth.stagedAction, ...prev].slice(0, 24));
+  };
+
+  const handleAddVaultDocument = (doc: VaultDocument) => {
+    setVaultDocuments((prev) => {
+      const deduped = prev.filter((item) => item.id !== doc.id);
+      return [doc, ...deduped].slice(0, 32);
+    });
+  };
+
+  const handleDeleteVaultDocument = (docId: string) => {
+    setVaultDocuments((prev) => prev.filter((doc) => doc.id !== docId));
+  };
+
+  const handleAuthorizeOutbox = (actionId: string) => {
+    const target = outboxActions.find((a) => a.id === actionId);
+    if (!target) return;
+    const { updatedAction, newReceipt } = authorizeOutboxAction(
+      target,
+      receipts,
+      new Date().toISOString()
+    );
+    setOutboxActions((prev) =>
+      prev.map((a) => (a.id === actionId ? updatedAction : a))
+    );
+    if (newReceipt) {
+      setReceipts((prev) => [newReceipt, ...prev]);
+    }
+  };
+
+  const handleRollbackOutbox = (actionId: string) => {
+    const target = outboxActions.find((a) => a.id === actionId);
+    if (!target) return;
+    const { updatedAction, newReceipt } = rollbackOutboxAction(
+      target,
+      receipts,
+      new Date().toISOString()
+    );
+    setOutboxActions((prev) =>
+      prev.map((a) => (a.id === actionId ? updatedAction : a))
+    );
+    if (newReceipt) {
+      setReceipts((prev) => [newReceipt, ...prev]);
+    }
+  };
+
+  const handleCommitWizardLaunch = (result: ThirtySecondWizardLaunchResult) => {
+    setPersona(result.updatedPersona);
+    setVaultDocuments((prev) => {
+      const deduped = prev.filter((item) => item.id !== result.document.id);
+      return [result.document, ...deduped].slice(0, 32);
+    });
+    setAskHistory((prev) => [result.turn, ...prev].slice(0, 12));
+    setOutboxActions((prev) => {
+      const deduped = prev.filter((item) => item.id !== result.stagedAction.id);
+      return [result.stagedAction, ...deduped].slice(0, 24);
+    });
+    if (result.turn.modelId) {
+      setSelectedModelId(result.turn.modelId);
+    }
   };
 
   const handleTogglePinAsk = (askId: string) => {
@@ -482,6 +740,21 @@ export default function App() {
         item.id === askId ? { ...item, pinned: !item.pinned } : item
       )
     );
+  };
+
+  const handleMigrateSeasonRelease = () => {
+    const migrated = upgradeNode0SeasonRelease({
+      persona,
+      onboarding,
+      askHistory,
+      fromCommit: '60a8bd8f',
+      toCommit: '8f619f7e',
+      timestamp: new Date().toISOString(),
+    });
+    setPersona(migrated.revalidationPersona);
+    setOnboarding(migrated.revalidationOnboarding);
+    setAskHistory(migrated.preservedAskHistory);
+    setSeasonMigration(migrated.migration);
   };
 
   const handleResetLedger = () => {
@@ -495,6 +768,11 @@ export default function App() {
     setPersona(fresh.persona);
     setOnboarding(fresh.onboarding);
     setAskHistory(fresh.askHistory);
+    setVaultDocuments(fresh.vaultDocuments ?? INITIAL_VAULT_DOCUMENTS);
+    setOutboxActions(fresh.outboxActions ?? INITIAL_OUTBOX_ACTIONS);
+    setSelectedModelId(fresh.selectedModelId ?? 'gemma4-12b-local');
+    setSeasonMigration(null);
+    if (fresh.genesisRoot) setGenesisRoot(fresh.genesisRoot);
 
     fetch('/api/node0/reset', { method: 'POST' }).catch(() => {
       // Ignore offline errors
@@ -516,7 +794,14 @@ export default function App() {
             onboarding={onboarding}
             tasks={tasks}
             receipts={receipts}
+            gateInput={gateInput}
             gateResult={gateResult}
+            selectedModelId={selectedModelId}
+            outboxActions={outboxActions}
+            onSelectModelId={setSelectedModelId}
+            onCommitWizardLaunch={handleCommitWizardLaunch}
+            onAuthorizeOutbox={handleAuthorizeOutbox}
+            onRollbackOutbox={handleRollbackOutbox}
             onNavigate={setActiveView}
             onRunLoopPass={handleRunFullPass}
           />
@@ -546,9 +831,27 @@ export default function App() {
             receipts={receipts}
             model={model}
             askHistory={askHistory}
+            vaultDocuments={vaultDocuments}
+            selectedModelId={selectedModelId}
+            seasonMigration={seasonMigration}
             serverHealthy={serverHealthy}
+            onSelectModelId={setSelectedModelId}
             onCompleteOnboarding={handleCompleteOnboarding}
             onSubmitAsk={handleSubmitAsk}
+            onTogglePinAsk={handleTogglePinAsk}
+            onMigrateSeasonRelease={handleMigrateSeasonRelease}
+            onNavigate={setActiveView}
+          />
+        )}
+        {activeView === 'memory' && (
+          <MemoryVaultView
+            vaultDocuments={vaultDocuments}
+            outboxActions={outboxActions}
+            askHistory={askHistory}
+            onAddDocument={handleAddVaultDocument}
+            onDeleteDocument={handleDeleteVaultDocument}
+            onAuthorizeOutbox={handleAuthorizeOutbox}
+            onRollbackOutbox={handleRollbackOutbox}
             onTogglePinAsk={handleTogglePinAsk}
             onNavigate={setActiveView}
           />
@@ -599,6 +902,25 @@ export default function App() {
             onRunSpearpointPass={handleRunSpearpointFromAudit}
           />
         )}
+        {activeView === 'genesis' && (
+          <GenesisUrpView
+            genesisRoot={genesisRoot}
+            persona={persona}
+            onboarding={onboarding}
+            tasks={tasks}
+            receipts={receipts}
+            onSealGenesis={handleSealGenesis}
+            onNavigate={setActiveView}
+          />
+        )}
+        {activeView === 'rasl' && (
+          <RaslHorologyView
+            model={model}
+            tasks={tasks}
+            receipts={receipts}
+            onNavigate={setActiveView}
+          />
+        )}
         {activeView === 'blueprint' && (
           <BlueprintView
             model={model}
@@ -623,7 +945,7 @@ export default function App() {
             BIZRA · Living Architecture Atlas v6.1 · {persona.name} ({persona.bondStatus})
           </span>
           <span className="font-mono-tabular">
-            [Ctrl+K] Command Deck · [0–8] Views · Every claim bound to evidence
+            [Ctrl+K] Command Deck · [0–9] Views · Every claim bound to evidence
           </span>
         </div>
       </footer>

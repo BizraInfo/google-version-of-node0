@@ -52,7 +52,7 @@ export const CANDIDATE_RELEASE = {
   lineCoveragePct: 95.49,
   branchCoveragePct: 84.05,
   functionCoveragePct: 97.49,
-  manifestDigest: 'b3:7c9e21f4a083d61b',
+  manifestDigest: 'sha256:7c9e21f4a083d61b',
 };
 
 export const INSTALL_TARGETS: InstallTargetSpec[] = [
@@ -84,14 +84,14 @@ export const INSTALL_TARGETS: InstallTargetSpec[] = [
     steps: [
       'Pull signed Git-less OCI bundle for Candidate 8f619f7e',
       'Mount isolated WAL directory with UID/GID confinement',
-      'Verify URP0 atomic lock & SAT-3 trust membrane separation',
+      'Verify URP0 atomic lock & SAT-5 × N (LOCAL) trust membrane separation',
       'Expose DEMA TUI + telemetry bridge on 127.0.0.1:4301',
     ],
   },
   {
     id: 'haru-4b-voice',
-    label: 'Haru-4B Acoustic Pack',
-    platform: 'P6 HERALD · Full-Duplex 7.5 Hz',
+    label: 'Haru-4B Acoustic Pack (Planned)',
+    platform: 'Voice Profile (DESIGNED_NOT_LIVE) · Full-Duplex 7.5 Hz',
     candidateSha: 'haru4b-133ms',
     archiveSize: '3.2 GB BF16/Q4 acoustic weights',
     requirements: 'CUDA RTX 4090 (>= 15.0 GB total ceiling with LLM step-down)',

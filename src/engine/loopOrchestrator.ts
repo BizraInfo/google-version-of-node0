@@ -12,7 +12,9 @@ import type {
   RsiRecommendationPriority,
   RsiSequenceSlot,
 } from '../types/bizra';
-import { computeDeterministicHash, evaluateFateGate } from './fateGate';
+import { computeDeterministicHash, evaluateFateGate, GENESIS_ZERO_SHA256 } from './fateGate';
+import { buildVerifiedRewardEpisode } from './genesisCanon';
+import { evaluateFiveRailConsistency } from './raslLifecycle';
 
 export const LOOP_STATIONS: {
   station: LoopStation;
@@ -178,7 +180,7 @@ export function stepClosedLoop(params: {
         selfConsistencyDelta: -0.04,
       };
       const prevHash =
-        receipts.length > 0 ? receipts[0].receiptHash : 'b3:0000000000000000';
+        receipts.length > 0 ? receipts[0].receiptHash : GENESIS_ZERO_SHA256;
       const seq = receipts.length + 1;
       const hashInput = `${seq}|${task.id}|${stationMeta.station}|${verdict.verdict}|${prevHash}`;
       const newReceipt: ReceiptEntry = {
@@ -193,6 +195,10 @@ export function stepClosedLoop(params: {
         ihsanScore: gateInput.ihsanScore,
         prevHash,
         receiptHash: computeDeterministicHash(hashInput),
+        sigAlg: 'ed25519-sim-v0.2',
+        privacyClass: 'LOCAL_PROOF',
+        evidenceLocality: 'LOCAL',
+        blockFamily: 'FATE_GATE_VERDICT',
         summary: verdict.reason,
       };
       return {
@@ -225,7 +231,7 @@ export function stepClosedLoop(params: {
 
   if (isFinalStation) {
     const prevHash =
-      receipts.length > 0 ? receipts[0].receiptHash : 'b3:0000000000000000';
+      receipts.length > 0 ? receipts[0].receiptHash : GENESIS_ZERO_SHA256;
     const seq = receipts.length + 1;
     const gateResult = evaluateFateGate(gateInput);
     const hashInput = `${seq}|${task.id}|REMEMBER|${gateResult.verdict}|${prevHash}`;
@@ -241,6 +247,10 @@ export function stepClosedLoop(params: {
       ihsanScore: gateInput.ihsanScore,
       prevHash,
       receiptHash: computeDeterministicHash(hashInput),
+      sigAlg: 'ed25519-sim-v0.2',
+      privacyClass: 'LOCAL_PROOF',
+      evidenceLocality: 'LOCAL',
+      blockFamily: 'PAT_DELIBERATION',
       summary: `Closed-loop pass #${model.iteration + 1} committed for ${task.code} (${task.title}).`,
     };
   }
@@ -768,6 +778,22 @@ export function generateRsiOptimizationReport(params: {
     });
   }
 
+  const verifiedRewardEpisode = buildVerifiedRewardEpisode({
+    model,
+    tasks,
+    receipts,
+    permitRatePct: quality.permitRatePct,
+    meanReceiptIhsan: quality.meanReceiptIhsan,
+    epistemicEntropyScore: quality.epistemicEntropyScore,
+  });
+
+  const fiveRailConsistency = evaluateFiveRailConsistency({
+    model,
+    tasks,
+    receipts,
+    walIntact: receipts.length > 0,
+  });
+
   return {
     analyzedAtIteration: model.iteration,
     receiptCount: quality.receiptCount,
@@ -779,6 +805,8 @@ export function generateRsiOptimizationReport(params: {
     selfConsistencyTrend: quality.selfConsistencyTrend,
     recommendedSequence,
     recommendations,
+    verifiedRewardEpisode,
+    fiveRailConsistency,
   };
 }
 

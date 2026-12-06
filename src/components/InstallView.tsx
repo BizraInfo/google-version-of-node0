@@ -60,7 +60,7 @@ export const InstallView: React.FC<InstallViewProps> = ({ onNavigate }) => {
       filename: 'bizra-node0-bundle-8f619f7e.json',
       url: '/api/download/spec-bundle.json',
       sizeLabel: 'Live WAL + Spec',
-      digest: 'b3:wal-snapshot',
+      digest: 'sha256:wal-snapshot',
     },
   ]);
 
@@ -432,7 +432,7 @@ export const InstallView: React.FC<InstallViewProps> = ({ onNavigate }) => {
 
             <label className="flex cursor-pointer items-center justify-between border border-[var(--rule)] bg-[#020408] p-3.5 text-xs text-[#F4EFE3]">
               <div>
-                <span>Bind Haru-4B Acoustic Duplexer (+3.2 GB)</span>
+                <span>Bind Haru-4B Voice Profile (DESIGNED_NOT_LIVE · +3.2 GB)</span>
                 <p className="mt-0.5 text-[11px] text-[#9A927B]">
                   Automatically steps down LLM weights to stay below VRAM guard
                 </p>
@@ -577,6 +577,63 @@ export const InstallView: React.FC<InstallViewProps> = ({ onNavigate }) => {
               </pre>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Local-First Model Weights, Hugging Face Pi-Loop & MoE Commands */}
+      <section
+        aria-label="Local Sovereign LLM Provisioning Commands"
+        className="border border-[var(--rule)] bg-[#070C18] p-6 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--rule)] pb-3">
+          <div>
+            <p className="font-mono-tabular text-xs text-[#AD914F]">
+              Local-First Inference · Ollama &amp; llama.cpp Modelfiles
+            </p>
+            <h2 className="text-base font-semibold text-[#F4EFE3]">
+              Install Local Models (Gemma 4 12B · Qwen 3.8 27B + HF Pi-Loop · Qwen 4 35B-A3B MoE)
+            </h2>
+          </div>
+          <span className="font-mono-tabular text-[11px] text-[#7BA098]">
+            RTX 4090 15.0 GB Cap + 128 GB DDR5 Hybrid
+          </span>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-3">
+          {[
+            {
+              title: 'Gemma 4 12B · Q4_K_M',
+              tag: '9.8 GB Pure GPU · Co-Resident Haru-4B',
+              snippet: `ollama pull gemma4:12b-q4_k_m\nOLLAMA_MAX_LOADED_MODELS=2 OLLAMA_GPU_OVERHEAD=1073741824 ollama serve`,
+            },
+            {
+              title: 'Qwen 3.8 27B + Pi-Loop HF',
+              tag: '11.4 GB GPU + 8.2 GB DDR5 · 2-Pass',
+              snippet: `FROM qwen3.8:27b-instruct-q4_K_M\nADAPTER https://huggingface.co/piloop-adapters/qwen3.8-27b-pi-loop\nPARAMETER num_ctx 32768`,
+            },
+            {
+              title: 'Qwen 4 35B-A3B Sparse MoE',
+              tag: '3B Active · Hot Attn GPU + Cold Experts DDR5',
+              snippet: `llama-server -hf Qwen/Qwen4-35B-A3B-GGUF:Q4_K_M \\\n  --ctx-size 32768 --n-gpu-layers 28 -ot "exps=CPU" --port 8080`,
+            },
+          ].map((item) => (
+            <div
+              key={item.title}
+              className="flex flex-col justify-between border border-[var(--rule)] bg-[#020408] p-4 space-y-3"
+            >
+              <div className="space-y-1">
+                <p className="font-mono-tabular text-xs font-semibold text-[#C9A962]">
+                  {item.title}
+                </p>
+                <p className="font-mono-tabular text-[11px] text-[#7BA098]">
+                  {item.tag}
+                </p>
+              </div>
+              <pre className="overflow-x-auto whitespace-pre-wrap border border-[var(--rule)] bg-[#070C18] p-2.5 font-mono-tabular text-[11px] leading-relaxed text-[#E9DFC5]">
+                {item.snippet}
+              </pre>
+            </div>
+          ))}
         </div>
       </section>
     </div>

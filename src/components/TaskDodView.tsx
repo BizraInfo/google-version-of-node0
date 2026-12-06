@@ -185,7 +185,7 @@ export const TaskDodView: React.FC<TaskDodViewProps> = ({
                 type="text"
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="Verify local SAT-3 proof preimage replay"
+                placeholder="Verify local SAT-5 × N proof preimage replay"
                 className="mt-1 w-full border border-[var(--rule)] bg-[#020408] px-3 py-2 text-xs text-[#F4EFE3]"
               />
             </div>
@@ -203,13 +203,13 @@ export const TaskDodView: React.FC<TaskDodViewProps> = ({
                 onChange={(e) => setNewOwner(e.target.value as PatId)}
                 className="mt-1 w-full border border-[var(--rule)] bg-[#020408] px-3 py-2 text-xs text-[#F4EFE3]"
               >
-                <option value="P1">P1 · ATLAS</option>
-                <option value="P2">P2 · ORACLE</option>
-                <option value="P3">P3 · FORGE</option>
-                <option value="P4">P4 · JUDGE</option>
-                <option value="P5">P5 · CROWN</option>
-                <option value="P6">P6 · HERALD</option>
-                <option value="P7">P7 · NEXUS</option>
+                <option value="P1">P1 · Archivist</option>
+                <option value="P2">P2 · Extractor</option>
+                <option value="P3">P3 · Cartographer</option>
+                <option value="P4">P4 · Scout</option>
+                <option value="P5">P5 · Applicability Engineer</option>
+                <option value="P6">P6 · Reproduction Engineer</option>
+                <option value="P7">P7 · Scribe</option>
               </select>
             </div>
 

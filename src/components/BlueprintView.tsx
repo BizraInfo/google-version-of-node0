@@ -275,7 +275,7 @@ export const BlueprintView: React.FC<BlueprintViewProps> = ({
               Bizra-Node0 · MSI Titan 18 HX
             </p>
             <p className="font-mono-tabular mt-0.5 text-[#C8BFA7]">
-              PAT-7 Local × SAT-3 Independent
+              PAT-7 Local × SAT-5 × N (LOCAL)
             </p>
           </div>
 
@@ -283,7 +283,7 @@ export const BlueprintView: React.FC<BlueprintViewProps> = ({
             <p className="font-mono-tabular text-[11px] text-[#9A927B]">PROVENANCE &amp; URI</p>
             <p className="mt-1.5 text-[#F4EFE3]">Dec. 2026 · 14 min read</p>
             <div className="mt-1 flex items-center gap-2 font-mono-tabular text-[#AD914F]">
-              <span>b3:build/8f619f7e</span>
+              <span>sha256:8f619f7e</span>
               <button
                 type="button"
                 onClick={() => handleCopy('uri', 'bizra://node0/atlas/v6.1/8f619f7e')}
@@ -556,7 +556,7 @@ export const BlueprintView: React.FC<BlueprintViewProps> = ({
                           <div className="bg-[#7BA098]" style={{ width: '20%' }} title="Haru-4B 3.2 GB" />
                         </div>
                         <div className="font-mono-tabular text-[10px] text-[#9A927B]">
-                          LLM 6.8G · KV 3.0G · P2 1.2G · Haru-4B 3.2G · Guard 1.8G
+                          LLM 6.8G · KV 3.0G · P2 Extractor 1.2G · Haru-4B 3.2G (DESIGNED_NOT_LIVE)
                         </div>
                       </div>
                       <div className="border border-[var(--rule)] bg-[#020408] p-3 space-y-2">
@@ -787,10 +787,10 @@ export const BlueprintView: React.FC<BlueprintViewProps> = ({
 
               <div className="border-t border-[var(--rule)] pt-4 space-y-1.5 mt-44">
                 <p className="font-mono-tabular text-[11px] text-[#7BA098]">
-                  MARGIN NOTE · TITAN 18 HX
+                  MARGIN NOTE · TITAN 18 HX + Z FOLD6
                 </p>
                 <p>
-                  Haru-4B co-residency requires stepping sovereign 4090 weights down to ≤ 7.5 GB so +3.2 GB audio duplexing preserves ≥ 1.0 GB CUDA headroom.
+                  Haru-4B co-residency (DESIGNED_NOT_LIVE) requires stepping sovereign 4090 weights down to ≤ 7.5 GB so +3.2 GB audio preserves ≥ 1.0 GB CUDA headroom; Galaxy Z Fold6 pairs as companion with its own device key under strict No-P2P Law.
                 </p>
               </div>
 
@@ -799,7 +799,7 @@ export const BlueprintView: React.FC<BlueprintViewProps> = ({
                   MARGIN NOTE · NON-CIRCULARITY
                 </p>
                 <p>
-                  Under SAT-3 proof discipline, no PAT agent may verify its own state promotion; independent verification must cross trust boundaries.
+                  Under Singular URP SAT-5 × N (LOCAL) proof discipline, no PAT agent may verify its own state promotion; independent verification crosses the trust membrane.
                 </p>
               </div>
 

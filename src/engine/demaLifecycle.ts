@@ -1,12 +1,10 @@
 import {
-  HIDDEN_GOLDEN_GEMS,
   INITIAL_GATE_INPUT,
   INITIAL_NODE0_TASKS,
   INITIAL_RECEIPTS,
 } from '../data/node0SeedData';
 import type {
   AccmWorldModel,
-  AskCitation,
   AskTurn,
   BondedPersona,
   Node0FullState,
@@ -16,14 +14,22 @@ import type {
   ReceiptEntry,
   VoiceBindingMode,
 } from '../types/bizra';
-import { NODE0_HYPERGRAPH_EDGES } from './autopoieticKernel';
-import { computeDeterministicHash } from './fateGate';
+import type { PrivacyClass } from './canonicalCodec';
+import { computeDeterministicHash, GENESIS_ZERO_SHA256 } from './fateGate';
 import {
-  HARU_4B_VOICE_SPEC,
-  LIVE_NODE0_RUNTIME,
-  TITAN_18_HX_SPEC,
-} from './hostSubstrate';
+  buildGenesisRootEnvelope,
+  GALAXY_ZFOLD6_COMPANION,
+} from './genesisCanon';
+import { LIVE_NODE0_RUNTIME, TITAN_18_HX_SPEC } from './hostSubstrate';
 import { createInitialLoopState } from './loopOrchestrator';
+import {
+  createStagedOutboxAction,
+  ingestUserDocument,
+} from './memoryVault';
+import {
+  decomposeAndSynthesizeCompoundAsk,
+  migrateSeasonKnowledgeAcrossUpgrade,
+} from './raslLifecycle';
 
 export const DEFAULT_BONDED_PERSONA: BondedPersona = {
   id: 'dema-node0-bond-01',
@@ -31,7 +37,9 @@ export const DEFAULT_BONDED_PERSONA: BondedPersona = {
   ownerHandle: 'm.beshr@bizra.info',
   nodeName: 'Bizra-Node0',
   hostHardware: `${TITAN_18_HX_SPEC.deviceModel} · RTX 4090 16 GB · 128 GB DDR5`,
-  archetype: 'P7 NEXUS × P6 HERALD Sovereign Face',
+  companionDevice: `${GALAXY_ZFOLD6_COMPANION.model} (Companion of Node0, NOT Node1)`,
+  defaultPrivacyClass: 'PRIVATE_LOCAL',
+  archetype: 'PAT-7 Scribe × PAT-2 Extractor Sovereign Face',
   temperament: 'CONSTITUTIONAL',
   voiceMode: 'HARU_4B_DUPLEX',
   ihsanFloor: 0.95,
@@ -71,6 +79,8 @@ export const INITIAL_ASK_HISTORY: AskTurn[] = [
     verdict: 'PERMIT',
     personaMode: 'CONSTITUTIONAL',
     pinned: true,
+    providerId: 'cold-extractive',
+    modelId: 'cold-extractive',
     citations: [
       {
         id: 'cit-8f619f7e',
@@ -82,6 +92,41 @@ export const INITIAL_ASK_HISTORY: AskTurn[] = [
       },
     ],
   },
+];
+
+export const INITIAL_VAULT_DOCUMENTS = [
+  ingestUserDocument({
+    filename: 'node0-local-model-charter.md',
+    mimeType: 'text/markdown',
+    timestamp: '2026-12-01T14:00:00Z',
+    content: [
+      '# BIZRA Node0 Local-First Inference & Voice Charter',
+      'Cold Constitution decides every gate permit; Warm Local or Frontier models only explain grounded excerpts.',
+      'Primary 100% pure-GPU profile: Gemma 4 12B (Q4_K_M, 9.8 GB) co-resident with Haru-4B voice duplexer (+3.2 GB) at 13.0 GB <= 15.0 GB RTX 4090 ceiling.',
+      'Deep Reasoning Hybrid profiles on MSI Titan 18 HX (128 GB DDR5):',
+      '- Qwen 3.8 27B + Hugging Face Pi-Loop LoRA Adapter for 2-pass recursive self-critique gain.',
+      '- Qwen 4 35B-A3B Sparse MoE (3B active parameters per token) keeping shared attention on GPU and cold FFN experts on DDR5.',
+      'Optional cloud frontier providers (Gemini 4 Hydrogen, OpenAI, Anthropic Claude, OpenRouter) execute strictly through server-side proxy env secrets.',
+    ].join('\n'),
+  }),
+];
+
+export const INITIAL_OUTBOX_ACTIONS = [
+  createStagedOutboxAction({
+    title: 'Cutover Pre-Flight Action Brief (8f619f7e)',
+    kind: 'ACTION_BRIEF',
+    targetPath: 'outbox/cutover-preflight-8f619f7e.md',
+    blastRadius: 'Local brief artifact only (zero side effects on live binary)',
+    reversibilityNote: '1-click Rollback clears brief and appends STOP receipt to WAL.',
+    artifactContent: [
+      '# Staged Node0 Cutover Pre-Flight Brief',
+      '- Candidate: 8f619f7e (10,769 unit tests · 95.49% lines)',
+      '- Live Launcher: 60a8bd8f -> awaiting steward explicit execution',
+      '- Next Bounded Spearpoint: Complete TASK-075.26 live PAT->SAT->FATE replay and soak PROD-07.',
+    ].join('\n'),
+    sourceAskId: 'ask-seed-0001',
+    timestamp: '2026-12-01T14:27:23Z',
+  }),
 ];
 
 export function buildInitialFullState(): Node0FullState {
@@ -97,6 +142,17 @@ export function buildInitialFullState(): Node0FullState {
       INITIAL_NODE0_TASKS
     ),
     askHistory: INITIAL_ASK_HISTORY,
+    genesisRoot: buildGenesisRootEnvelope({
+      ownerHandle: DEFAULT_BONDED_PERSONA.ownerHandle,
+      nodeName: DEFAULT_BONDED_PERSONA.nodeName,
+      hardwareLabel: DEFAULT_BONDED_PERSONA.hostHardware,
+      companionModel: GALAXY_ZFOLD6_COMPANION.model,
+      consumed: false,
+      sealedAt: null,
+    }),
+    vaultDocuments: INITIAL_VAULT_DOCUMENTS,
+    outboxActions: INITIAL_OUTBOX_ACTIONS,
+    selectedModelId: 'gemma4-12b-local',
   };
 }
 
@@ -145,6 +201,8 @@ export function commissionBondedPersona(params: {
   personaName: string;
   temperament: PersonaTemperament;
   voiceMode: VoiceBindingMode;
+  companionDevice?: string;
+  defaultPrivacyClass?: PrivacyClass;
   verifyRigour: number;
   latencyBudgetMs: number;
   proactiveThreshold: number;
@@ -174,17 +232,24 @@ export function commissionBondedPersona(params: {
     };
   }
 
+  const companionDevice =
+    params.companionDevice?.trim() ||
+    `${GALAXY_ZFOLD6_COMPANION.model} (Companion of Node0, NOT Node1)`;
+  const defaultPrivacyClass = params.defaultPrivacyClass ?? 'PRIVATE_LOCAL';
+
   const signatureHash = computeDeterministicHash(
-    `GENESIS_BOND|${cleanHandle}|${cleanNode}|${cleanPersona}|${params.temperament}|${params.voiceMode}`
+    `GENESIS_BOND|${cleanHandle}|${cleanNode}|${cleanPersona}|${params.temperament}|${params.voiceMode}|${companionDevice}`
   );
 
   const persona: BondedPersona = {
-    id: `bond-${signatureHash.slice(3, 11)}`,
+    id: `bond-${signatureHash.slice(7, 15)}`,
     name: cleanPersona,
     ownerHandle: cleanHandle,
     nodeName: cleanNode,
     hostHardware: `${TITAN_18_HX_SPEC.deviceModel} · RTX 4090 16 GB · 128 GB DDR5`,
-    archetype: 'P7 NEXUS × P6 HERALD Sovereign Face',
+    companionDevice,
+    defaultPrivacyClass,
+    archetype: 'PAT-7 Scribe × PAT-2 Extractor Sovereign Face',
     temperament: params.temperament,
     voiceMode: params.voiceMode,
     ihsanFloor: 0.95,
@@ -217,7 +282,7 @@ export function commissionBondedPersona(params: {
   const prevHash =
     params.receipts.length > 0
       ? params.receipts[0].receiptHash
-      : 'b3:0000000000000000';
+      : GENESIS_ZERO_SHA256;
   const receiptHash = computeDeterministicHash(
     `${seq}|${cleanNode}|GATE_CHECK|PERMIT|${prevHash}|${signatureHash}`
   );
@@ -234,7 +299,11 @@ export function commissionBondedPersona(params: {
     ihsanScore: Math.max(0.96, persona.cognitiveWeights.verifyRigour),
     prevHash,
     receiptHash,
-    summary: `Sovereign genesis bond sealed between ${cleanHandle} (${cleanNode}) and ${cleanPersona} [${params.temperament} / ${params.voiceMode}] (${signatureHash}).`,
+    sigAlg: 'ed25519-sim-v0.2',
+    privacyClass: 'LOCAL_PROOF',
+    evidenceLocality: 'LOCAL',
+    blockFamily: 'IDENTITY_ANCHOR',
+    summary: `Sovereign genesis bond sealed between ${cleanHandle} (${cleanNode} + ${companionDevice}) and ${cleanPersona} [${params.temperament} / ${params.voiceMode}] (${signatureHash.slice(0, 22)}...).`,
   };
 
   const nextModel: AccmWorldModel = {
@@ -263,7 +332,8 @@ export function commissionBondedPersona(params: {
 
 /**
  * Deterministic extractive Ask -> Pin -> Return query handler grounded strictly in
- * Node0 seed tasks, HyperGraph evidence, Golden Gems, and Hardware specs (ZANN_ZERO).
+ * Node0 seed tasks, HyperGraph evidence, Golden Gems, and Hardware specs (ZANN_ZERO),
+ * with Trilogy Compound-Intent Completeness & Cold/Warm Truth Contract enforcement.
  */
 export function runDemaExtractiveAsk(params: {
   query: string;
@@ -272,97 +342,50 @@ export function runDemaExtractiveAsk(params: {
   receipts: ReceiptEntry[];
   timestamp: string;
 }): AskTurn {
-  const q = params.query.trim();
-  const lower = q.toLowerCase();
-  const citations: AskCitation[] = [];
+  return decomposeAndSynthesizeCompoundAsk(params);
+}
 
-  const rawTokens = lower
-    .replace(/[^a-z0-9.\-_]/g, ' ')
-    .split(/\s+/)
-    .filter((w) => w.length >= 4 && w !== 'what' && w !== 'with' && w !== 'that' && w !== 'state' && w !== 'claim');
+/**
+ * A³RE Release Cutover Migration: Knowledge continuity != Execution authority continuity.
+ * Preserves Season history and pinned asks while explicitly invalidating prior bond consent.
+ */
+export function upgradeNode0SeasonRelease(params: {
+  persona: BondedPersona;
+  onboarding: OnboardingState;
+  askHistory: AskTurn[];
+  fromCommit: string;
+  toCommit: string;
+  timestamp: string;
+}) {
+  const { migration, preservedAskHistory } = migrateSeasonKnowledgeAcrossUpgrade({
+    fromCommit: params.fromCommit,
+    toCommit: params.toCommit,
+    askHistory: params.askHistory,
+    priorConsentGranted: params.onboarding.checklist.covenantSigned,
+    timestamp: params.timestamp,
+  });
 
-  for (const t of params.tasks) {
-    const hay = `${t.code} ${t.title} ${t.evidenceRef} ${t.status}`.toLowerCase();
-    const hayWords = new Set(hay.replace(/[^a-z0-9.\-_]/g, ' ').split(/\s+/));
-    if (
-      rawTokens.some((w) => hayWords.has(w) || (w.length >= 5 && hay.includes(w))) ||
-      (lower.includes('cutover') && t.code === 'CUTOVER-118') ||
-      (lower.includes('soak') && t.code === 'PROD-07') ||
-      (lower.includes('status') && t.code === 'TASK-075.26')
-    ) {
-      citations.push({
-        id: `cit-${t.id}`,
-        sourceRef: `${t.code} · ${t.evidenceRef}`,
-        excerpt: `${t.title} [${t.status} · Epistemic ${t.epistemicState} · Ihsān ${t.ihsanScore.toFixed(2)}]`,
-        snrScore: t.status === 'VERIFIED' ? 0.99 : 0.94,
-        verified: t.status === 'VERIFIED' || t.epistemicState === 'D',
-      });
-    }
-  }
+  const revalidationPersona: BondedPersona = {
+    ...params.persona,
+    bondStatus: 'PROVISIONAL',
+    bondedAt: null,
+  };
 
-  for (const gem of HIDDEN_GOLDEN_GEMS) {
-    const hay = `${gem.title} ${gem.gem} ${gem.commitOrRef}`.toLowerCase();
-    const hayWords = new Set(hay.replace(/[^a-z0-9.\-_]/g, ' ').split(/\s+/));
-    if (rawTokens.some((w) => hayWords.has(w))) {
-      citations.push({
-        id: `cit-${gem.id}`,
-        sourceRef: gem.commitOrRef,
-        excerpt: `${gem.title}: ${gem.gem}`,
-        snrScore: gem.snrWeight,
-        verified: true,
-      });
-    }
-  }
-
-  if (lower.includes('haru') || lower.includes('voice') || lower.includes('gpu') || lower.includes('vram')) {
-    citations.push({
-      id: 'cit-haru-4b',
-      sourceRef: `${HARU_4B_VOICE_SPEC.repo} · ${TITAN_18_HX_SPEC.gpuModel}`,
-      excerpt: `${HARU_4B_VOICE_SPEC.backbone} (${HARU_4B_VOICE_SPEC.frameHz} Hz / ${HARU_4B_VOICE_SPEC.frameMs} ms, +${HARU_4B_VOICE_SPEC.vramEstimateGb} GB VRAM). ${HARU_4B_VOICE_SPEC.roleBoundary}.`,
-      snrScore: 0.97,
-      verified: true,
-    });
-  }
-
-  if (citations.length === 0 && (lower.includes('node0') || lower.includes('dema') || lower.includes('health'))) {
-    const edge = NODE0_HYPERGRAPH_EDGES[2];
-    citations.push({
-      id: `cit-${edge.id}`,
-      sourceRef: `HyperGraph:${edge.evidenceSha}`,
-      excerpt: `${edge.relation} -> ${edge.target} (installed launcher: ${LIVE_NODE0_RUNTIME.installedLauncherCommit}, staged: ${LIVE_NODE0_RUNTIME.stagedCandidateCommit}, NODE0_CLOSED=${LIVE_NODE0_RUNTIME.node0Closed}).`,
-      snrScore: 0.98,
-      verified: true,
-    });
-  }
-
-  const deduped = citations.slice(0, 3);
-  const hasMatches = deduped.length > 0;
-  const allVerified = hasMatches && deduped.every((c) => c.verified);
-  const epistemicState = !hasMatches ? 'U' : allVerified ? 'V' : 'D';
-  const verdict = hasMatches ? 'PERMIT' : 'BLOCKED_BY_UNCERTAINTY';
-
-  let answer = '';
-  if (!hasMatches) {
-    answer = `[ZANN_ZERO :: UNKNOWN] ${params.persona.name} cannot verify "${q}" against local Node0 receipts or HyperGraph evidence. Bind a source file, task ID, or receipt hash rather than inferring from memory.`;
-  } else if (params.persona.temperament === 'TERSE_TUI') {
-    answer = deduped
-      .map((c) => `> ${c.sourceRef} :: ${c.excerpt}`)
-      .join('\n');
-  } else if (params.persona.temperament === 'MENTOR') {
-    answer = `${params.persona.name} verified ${deduped.length} source record(s) for ${params.persona.ownerHandle}: ${deduped[0].excerpt} Recommended next move: verify CUTOVER-118 cleanly before executing TASK-075.26.`;
-  } else {
-    answer = `[${params.persona.name} · ${params.persona.bondStatus}] Bound ${deduped.length} source citation(s) across ${params.receipts.length} ledger receipts: ${deduped.map((c) => c.excerpt).join(' | ')}`;
-  }
+  const revalidationOnboarding: OnboardingState = {
+    ...params.onboarding,
+    completed: false,
+    currentStep: 3,
+    checklist: {
+      ...params.onboarding.checklist,
+      covenantSigned: false,
+    },
+    completedAt: null,
+  };
 
   return {
-    id: `ask-${computeDeterministicHash(`${params.timestamp}|${q}`).slice(3, 11)}`,
-    timestamp: params.timestamp,
-    query: q,
-    answer,
-    epistemicState,
-    verdict,
-    personaMode: params.persona.temperament,
-    citations: deduped,
-    pinned: false,
+    migration,
+    preservedAskHistory,
+    revalidationPersona,
+    revalidationOnboarding,
   };
 }

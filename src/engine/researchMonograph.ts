@@ -35,7 +35,7 @@ export const MONOGRAPH_REFERENCES: MonographReference[] = [
   {
     id: 'ref-1',
     num: 1,
-    authors: 'Beshr, M., & P7 NEXUS Council',
+    authors: 'Beshr, M., & P7 Scribe Council',
     year: '2026',
     title: 'Candidate 8f619f7e Qualification & URP0 Atomic Journal Lock Intent Store',
     venue: 'BIZRA Node0 Build Artifact (10,769 npm test / 10,886 G8 check PASS, 5,977 SHA256SUMS)',
@@ -45,7 +45,7 @@ export const MONOGRAPH_REFERENCES: MonographReference[] = [
   {
     id: 'ref-2',
     num: 2,
-    authors: 'SAT-3 Independent Verifier Consortium',
+    authors: 'SAT-5 × N (LOCAL) Non-Circular Verifier Plane',
     year: '2026',
     title: 'Dual-Boundary Verifier Non-Circularity & Capability Claims Binding (0d57be87)',
     venue: 'capability-owners.v1.json · 14/14 Capability Claims',
@@ -68,7 +68,7 @@ export const MONOGRAPH_REFERENCES: MonographReference[] = [
     authors: 'Higurashi-AI',
     year: '2026',
     title: 'Haru-4B: Low-Latency Full-Duplex Speech-Language Acoustic Interface (7.5 Hz / 133 ms)',
-    venue: 'P6 HERALD Co-Residency Profile · RTX 4090 +3.2 GB VRAM',
+    venue: 'Co-Residency Voice Profile (DESIGNED_NOT_LIVE) · RTX 4090 +3.2 GB VRAM',
     anchorId: 'bib-haru4b',
     backAnchorId: 'cite-haru4b',
   },

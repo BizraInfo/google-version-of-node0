@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, ShieldCheck } from 'lucide-react';
 import { PAT_SEVEN_SHEETS, SAT_FIVE_SEATS } from '../data/node0SeedData';
+import { GENESIS_ZERO_SHA256 } from '../engine/fateGate';
 import { EpistemicStabilityPulse } from './EpistemicStabilityPulse';
 import { HostSubstratePanel } from './HostSubstratePanel';
 import { WorkbenchTabs } from './WorkbenchTabs';
@@ -204,6 +205,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => onNavigate('genesis')}
+              className="border border-[var(--rule)] bg-[#020408] px-3.5 py-1.5 text-xs font-medium text-[#7BA098] whitespace-nowrap shrink-0 hover:border-[#7BA098]"
+            >
+              Genesis &amp; URP Canon
+            </button>
+            <button
+              type="button"
               onClick={() => onNavigate('blueprint')}
               className="border border-[var(--rule)] bg-[#020408] px-3.5 py-1.5 text-xs font-medium text-[#C8BFA7] whitespace-nowrap shrink-0 hover:text-[#F4EFE3]"
             >
@@ -268,7 +276,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               {receipts.length}
             </p>
             <p className="font-mono-tabular mt-1 truncate text-xs text-[#C8BFA7]">
-              Head: {receipts[0]?.receiptHash ?? 'b3:0000000000000000'}
+              Head: {receipts[0]?.receiptHash ?? GENESIS_ZERO_SHA256}
             </p>
           </div>
         </div>
@@ -300,11 +308,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           {/* Design A: Sovereign Local Node */}
           <div className="border border-[var(--rule)] bg-[#070C18] p-5 lg:col-span-5">
             <p className="font-mono-tabular text-xs text-[#C9A962]">
-              Design A · Sovereign Local Node (PAT-7)
+              Design A · Sovereign Node0 (PAT-7 + BAT Swarm)
             </p>
             <p className="mt-1 text-xs text-[#C8BFA7]">
-              Human → DEMA Face → P7 Nexus & 6 Specialists. Local memory and keys
-              never cross without explicit consent.
+              Human + Galaxy Z Fold6 Companion → DEMA → PAT-7 (Archivist..Scribe) &amp;
+              BAT Swarm. PRIVATE_LOCAL memory never crosses without consent.
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2">
               {PAT_SEVEN_SHEETS.map((agent) => {
@@ -346,14 +354,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </p>
           </div>
 
-          {/* Design B: Shared URP Commons */}
+          {/* Design B: One Singular URP */}
           <div className="border border-[var(--rule)] bg-[#070C18] p-5 lg:col-span-5">
             <p className="font-mono-tabular text-xs text-[#7BA098]">
-              Design B · Shared URP Commons (SAT-5 × N)
+              Design B · One Singular URP · SAT-5 × N (LOCAL at Node0)
             </p>
             <p className="mt-1 text-xs text-[#C8BFA7]">
-              System-level verification, resource coordination, and receipt
-              commitments. Co-location on Node0 is not shared authority.
+              Five SAT governance lanes (strictly LOCAL until Node1 cross-reproduction)
+              enforcing Zero-P2P Law and quarantined economy.
             </p>
             <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
               {SAT_FIVE_SEATS.map((seat) => {

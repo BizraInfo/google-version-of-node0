@@ -45,10 +45,17 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       },
       {
         id: 'nav-dema',
-        label: 'Go to Onboarding & Bonded DEMA Wizard',
+        label: 'Go to Talk, Bond & Sovereign Model Router',
         group: 'Navigation',
         shortcut: '2',
         onExecute: () => onNavigate('dema'),
+      },
+      {
+        id: 'nav-memory',
+        label: 'Go to Personal Memory Vault & Staged Outbox',
+        group: 'Navigation',
+        shortcut: 'M',
+        onExecute: () => onNavigate('memory'),
       },
       {
         id: 'nav-loop',
@@ -91,6 +98,20 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         group: 'Navigation',
         shortcut: '8',
         onExecute: () => onNavigate('audit'),
+      },
+      {
+        id: 'nav-genesis',
+        label: 'Go to Genesis Block Zero & Singular URP Canon',
+        group: 'Navigation',
+        shortcut: '9',
+        onExecute: () => onNavigate('genesis'),
+      },
+      {
+        id: 'nav-rasl',
+        label: 'Go to RASL K1–K7, Belnap & Horological Lab',
+        group: 'Navigation',
+        shortcut: 'K',
+        onExecute: () => onNavigate('rasl'),
       },
       {
         id: 'act-run-pass',

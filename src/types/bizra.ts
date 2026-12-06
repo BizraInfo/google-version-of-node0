@@ -1,3 +1,9 @@
+import type {
+  CanonicalSignatureAlg,
+  PrivacyClass,
+  TruthStatusLabel,
+} from '../engine/canonicalCodec';
+
 export type EpistemicState = 'V' | 'D' | 'A' | 'U';
 
 export type EpistemicLabel =
@@ -71,6 +77,9 @@ export interface NodeTask {
   regressionCount: number;
   ihsanScore: number;
   evidenceRef: string;
+  truthStatus?: TruthStatusLabel;
+  contractState?: string;
+  spearpointPhase?: string;
   criteria: DodCriterion[];
 }
 
@@ -86,6 +95,10 @@ export interface ReceiptEntry {
   ihsanScore: number;
   prevHash: string;
   receiptHash: string;
+  sigAlg?: CanonicalSignatureAlg;
+  privacyClass?: PrivacyClass;
+  evidenceLocality?: 'LOCAL' | 'URP_CROSS_NODE';
+  blockFamily?: string;
   summary: string;
 }
 
@@ -275,6 +288,27 @@ export interface RsiSequenceSlot {
   reason: string;
 }
 
+export interface RsiRewardEpisodeSnapshot {
+  schema: 'bizra.verified_reward_episode.v1';
+  episode_id: string;
+  evaluated_at_iteration: number;
+  calibration: 'UNKNOWN_UNTIL_DATASET' | 'CALIBRATED';
+  human_promotion_required: true;
+  promotion_allowed: false;
+  dimensions: {
+    truth: number;
+    mission_completion: number;
+    ihsan: number;
+    consent_integrity: number;
+    reliability: number;
+    efficiency: number;
+    reuse: number;
+    non_harm: number;
+  };
+  composite_raw_score: number;
+  negative_space_enforced: string[];
+}
+
 export interface RsiAnalysisReport {
   analyzedAtIteration: number;
   receiptCount: number;
@@ -286,6 +320,8 @@ export interface RsiAnalysisReport {
   selfConsistencyTrend: 'IMPROVING' | 'FLAT' | 'DEGRADING';
   recommendedSequence: RsiSequenceSlot[];
   recommendations: RsiOptimizationRecommendation[];
+  verifiedRewardEpisode?: RsiRewardEpisodeSnapshot;
+  fiveRailConsistency?: FiveRailEvaluation;
 }
 
 export type PersonaTemperament = 'CONSTITUTIONAL' | 'TERSE_TUI' | 'MENTOR';
@@ -298,6 +334,8 @@ export interface BondedPersona {
   ownerHandle: string;
   nodeName: string;
   hostHardware: string;
+  companionDevice?: string;
+  defaultPrivacyClass?: PrivacyClass;
   archetype: string;
   temperament: PersonaTemperament;
   voiceMode: VoiceBindingMode;
@@ -333,6 +371,20 @@ export interface AskCitation {
   verified: boolean;
 }
 
+export interface AskObjectiveDecomposition {
+  objectiveId: string;
+  intentType:
+    | 'DIAGNOSE_BLOCKER'
+    | 'RECOMMEND_NEXT_ACTION'
+    | 'CHECK_SUBSTRATE'
+    | 'VERIFY_CLOSURE'
+    | 'SYNTHESIZE_CONTEXT';
+  clause: string;
+  status: 'ANSWERED' | 'UNRESOLVED' | 'REFUSED';
+  citationRef: string | null;
+  answerFragment: string;
+}
+
 export interface AskTurn {
   id: string;
   timestamp: string;
@@ -343,6 +395,220 @@ export interface AskTurn {
   personaMode: PersonaTemperament;
   citations: AskCitation[];
   pinned: boolean;
+  objectiveDecomposition?: AskObjectiveDecomposition[];
+  completenessRatio?: number;
+  providerId?: ModelProviderId;
+  modelId?: string;
+  piLoopPasses?: number;
+  stagedOutboxId?: string;
+  coldConstitutionContract?: {
+    executedEffect: false;
+    modelRole: 'EXPLAIN_ONLY';
+    authorityGranted: false;
+  };
+}
+
+export type ModelProviderId =
+  | 'cold-extractive'
+  | 'local-ollama'
+  | 'local-llamacpp'
+  | 'gemini'
+  | 'openai'
+  | 'anthropic'
+  | 'openrouter';
+
+export type ModelLocality = 'LOCAL_EDGE' | 'COLD_CONSTITUTION' | 'FRONTIER_API';
+
+export interface ModelProfileSpec {
+  id: string;
+  label: string;
+  providerId: ModelProviderId;
+  locality: ModelLocality;
+  runtimeModelTag: string;
+  paramsSummary: string;
+  activeParamsSummary: string;
+  quantization: string;
+  weightGb: number;
+  kvCacheGb: number;
+  architectureNote: string;
+  supportsPiLoopAdapter: boolean;
+  piLoopAdapterRepo?: string;
+  pullCommand: string;
+}
+
+export interface ModelDeploymentFit {
+  model: ModelProfileSpec;
+  enableHaru4bVoice: boolean;
+  gpuVramUsedGb: number;
+  gpuVramCeilingGb: number;
+  hostRamOffloadGb: number;
+  voiceVramGb: number;
+  fitsPureGpu: boolean;
+  fitsHybridTitanHost: boolean;
+  deploymentMode:
+    | 'PURE_RTX4090_GPU'
+    | 'HYBRID_GPU_DDR5_OFFLOAD'
+    | 'CLOUD_ZERO_LOCAL_VRAM'
+    | 'BLOCKED_SUBSTRATE';
+  advisory: string;
+}
+
+export interface ProviderStatusSnapshot {
+  checkedAt: string;
+  localOllamaReachable: boolean;
+  localOllamaEndpoint: string;
+  localOllamaModels: string[];
+  localLlamaCppReachable: boolean;
+  geminiConfigured: boolean;
+  openaiConfigured: boolean;
+  anthropicConfigured: boolean;
+  openrouterConfigured: boolean;
+}
+
+export interface VaultChunk {
+  chunkId: string;
+  docId: string;
+  filename: string;
+  docHash: string;
+  lineStart: number;
+  lineEnd: number;
+  text: string;
+  tokens: string[];
+}
+
+export interface VaultDocument {
+  id: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  contentHash: string;
+  addedAt: string;
+  lineCount: number;
+  chunkCount: number;
+  preview: string;
+  content: string;
+}
+
+export type OutboxActionStatus = 'STAGED' | 'EXECUTED' | 'ROLLED_BACK';
+
+export interface OutboxAction {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  title: string;
+  kind: 'ACTION_BRIEF' | 'CHECKLIST_PATCH' | 'KNOWLEDGE_SEAL';
+  targetPath: string;
+  blastRadius: string;
+  reversibilityNote: string;
+  artifactContent: string;
+  artifactHash: string;
+  status: OutboxActionStatus;
+  sourceAskId?: string;
+  receiptHash?: string;
+  rollbackReceiptHash?: string;
+}
+
+export type BelnapTruthValue = 'T' | 'F' | 'N' | 'B';
+
+export type RaslGateId = 'K1' | 'K2' | 'K3' | 'K4' | 'K5' | 'K6' | 'K7';
+
+export interface RaslGateCheck {
+  gate: RaslGateId;
+  label: string;
+  passed: boolean;
+  reasonCode: string;
+  detail: string;
+}
+
+export interface OrthogonalStatusSnapshot {
+  belnapTruth: BelnapTruthValue;
+  belnapLabel: 'Supported' | 'Refuted' | 'Unknown' | 'Contradictory';
+  authority: 'Granted' | 'Denied' | 'Expired' | 'Revoked';
+  subjectBinding: 'Bound' | 'WrongSubject';
+  freshness: 'Valid' | 'Expired' | 'FutureDated' | 'MissingTimestamp';
+  budgetState: 'Affordable' | 'PricedOut';
+  operationalFault: 'Nominal' | 'IncidentHold';
+  thermalState: 'Nominal' | 'ThermalAbort90C' | 'SensorInvalid';
+  finalDisposition:
+    | 'VERIFIED_PERMIT'
+    | 'PURCHASE_OFFER'
+    | 'INCIDENT_HOLD'
+    | 'THERMAL_ABORT_90C'
+    | 'BLOCKED_FAIL_CLOSED';
+}
+
+export interface AtomicPermitEvalResult {
+  permitGranted: boolean;
+  winnerContenderId: string | null;
+  contendersEvaluated: number;
+  blockedContenders: { contenderId: string; reasonCode: string }[];
+  failedGate: RaslGateId | null;
+  gates: RaslGateCheck[];
+  orthogonalStatus: OrthogonalStatusSnapshot;
+  receiptDigest: string;
+}
+
+export interface CrashRecoveryReconciliation {
+  phase: 'PRE_EFFECT' | 'POST_EFFECT';
+  recoveryVerdict: 'UNKNOWN' | 'VERIFIED' | 'ARTIFACT_HASH_MISMATCH';
+  autoRetryAllowed: false;
+  duplicateDispatches: 0;
+  detail: string;
+}
+
+export interface SeasonMigrationResult {
+  seasonId: string;
+  fromCommit: string;
+  toCommit: string;
+  preservedAskCount: number;
+  preservedPinnedCount: number;
+  consentInherited: false;
+  revokedGrantCount: number;
+  authorityRevalidationRequired: true;
+  migrationDigest: string;
+  summary: string;
+}
+
+export interface FiveRailEvaluation {
+  ontological: boolean;
+  constitutional: boolean;
+  structural: boolean;
+  empirical: boolean;
+  temporal: boolean;
+  rlvrBinaryGate: 0 | 1;
+  passedCount: number;
+  failedRails: string[];
+}
+
+export interface GenesisRootStateSnapshot {
+  schema: 'bizra.genesis_root.v1';
+  node_id: 'node0';
+  created_at: string | null;
+  sig_alg: CanonicalSignatureAlg;
+  human_owner: string;
+  primary_hardware: string;
+  companion_device: string;
+  identity_root: string;
+  constitution_root: string;
+  software_root: string;
+  hardware_resource_root: string;
+  urp_root_id: string;
+  urp_cell_0: string;
+  pat_roster_root: string;
+  sat_roster_root: string;
+  fate_policy_root: string;
+  house_of_wisdom_root: 'sha256:empty';
+  blockgraph_root: string;
+  recovery_root: string;
+  economy: {
+    mode: 'QUARANTINED';
+    premint: false;
+  };
+  genesis_authority: {
+    one_time: true;
+    consumed: boolean;
+    sealed_digest: string | null;
+  };
 }
 
 export interface Node0FullState {
@@ -354,5 +620,9 @@ export interface Node0FullState {
   gateInput: FateEvaluationInput;
   model: AccmWorldModel;
   askHistory: AskTurn[];
+  genesisRoot?: GenesisRootStateSnapshot;
+  seasonMigration?: SeasonMigrationResult;
+  vaultDocuments?: VaultDocument[];
+  outboxActions?: OutboxAction[];
+  selectedModelId?: string;
 }
-

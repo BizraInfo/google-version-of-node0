@@ -8,9 +8,13 @@ interface WorkbenchTabsProps {
 
 const WORKBENCH_ITEMS: { id: AppView; label: string }[] = [
   { id: 'overview', label: 'Telemetry Overview' },
+  { id: 'loop', label: 'Closed Loop' },
   { id: 'tasks', label: 'Task & DoD Ledger' },
   { id: 'gate', label: 'FATE Boundary Gate' },
   { id: 'audit', label: 'Health & Audit' },
+  { id: 'genesis', label: 'Genesis & URP Canon' },
+  { id: 'rasl', label: 'RASL & K1–K7 Lab' },
+  { id: 'blueprint', label: 'Interactive Atlas' },
 ];
 
 export const WorkbenchTabs: React.FC<WorkbenchTabsProps> = ({

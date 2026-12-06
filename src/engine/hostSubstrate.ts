@@ -1,5 +1,5 @@
-import type { TruthStatusLabel } from './canonicalCodec';
-import { GALAXY_ZFOLD6_COMPANION } from './genesisCanon';
+import type { TruthStatusLabel } from './canonicalCodec.ts';
+import { GALAXY_ZFOLD6_COMPANION } from './genesisCanon.ts';
 
 export interface HostHardwareSpec {
   deviceModel: string;

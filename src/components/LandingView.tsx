@@ -25,10 +25,12 @@ import type {
   BondedPersona,
   FateEvaluationInput,
   FateEvaluationResult,
+  ModelProfileSpec,
   NodeTask,
   OnboardingState,
   OutboxAction,
   ReceiptEntry,
+  SubscriptionUsageRecord,
 } from '../types/bizra';
 import { FullSystemArchitectureCanvas } from './FullSystemArchitectureCanvas';
 import { LandingSwitchDuel } from './LandingSwitchDuel';
@@ -43,9 +45,13 @@ interface LandingViewProps {
   gateInput: FateEvaluationInput;
   gateResult: FateEvaluationResult;
   selectedModelId: string;
+  customModels?: ModelProfileSpec[];
+  subscriptionUsage?: Record<string, SubscriptionUsageRecord>;
   outboxActions: OutboxAction[];
   onSelectModelId: (modelId: string) => void;
-  onCommitWizardLaunch: (result: ThirtySecondWizardLaunchResult) => void;
+  onCommitWizardLaunch: (
+    result: ThirtySecondWizardLaunchResult & { usageRecord?: SubscriptionUsageRecord }
+  ) => void;
   onAuthorizeOutbox: (actionId: string) => void;
   onRollbackOutbox: (actionId: string) => void;
   onNavigate: (view: AppView) => void;
@@ -77,6 +83,8 @@ export const LandingView: React.FC<LandingViewProps> = ({
   gateInput,
   gateResult,
   selectedModelId,
+  customModels = [],
+  subscriptionUsage = {},
   outboxActions,
   onSelectModelId,
   onCommitWizardLaunch,
@@ -365,6 +373,8 @@ export const LandingView: React.FC<LandingViewProps> = ({
           receipts={receipts}
           gateInput={gateInput}
           selectedModelId={selectedModelId}
+          customModels={customModels}
+          subscriptionUsage={subscriptionUsage}
           outboxActions={outboxActions}
           requestedPresetId={requestedPresetId}
           sectionRef={wizardSectionRef}

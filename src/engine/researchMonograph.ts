@@ -1,16 +1,16 @@
-import { BLUEPRINT_SECTIONS, HIDDEN_GOLDEN_GEMS } from '../data/node0SeedData';
+import { BLUEPRINT_SECTIONS, HIDDEN_GOLDEN_GEMS } from '../data/node0SeedData.ts';
 import type {
   AccmWorldModel,
   BondedPersona,
   GotDiffusionResult,
   NodeTask,
   ReceiptEntry,
-} from '../types/bizra';
+} from '../types/bizra.ts';
 import {
   NODE0_HYPERGRAPH_EDGES,
   SNR_S3_VETO_FLOOR,
   runDiffusionGotSnr,
-} from './autopoieticKernel';
+} from './autopoieticKernel.ts';
 
 export interface MonographReference {
   id: string;

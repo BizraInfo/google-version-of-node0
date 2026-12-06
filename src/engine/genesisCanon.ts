@@ -15,8 +15,8 @@ import {
   type CanonicalSignatureAlg,
   type TruthStatusLabel,
   canonicalSha256,
-} from './canonicalCodec';
-import type { AccmWorldModel, NodeTask, ReceiptEntry } from '../types/bizra';
+} from './canonicalCodec.ts';
+import type { AccmWorldModel, NodeTask, ReceiptEntry } from '../types/bizra.ts';
 
 // ============================================================================
 // Companion Device & Node0 Hardware Topology (§4, §19)

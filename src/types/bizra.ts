@@ -2,7 +2,7 @@ import type {
   CanonicalSignatureAlg,
   PrivacyClass,
   TruthStatusLabel,
-} from '../engine/canonicalCodec';
+} from '../engine/canonicalCodec.ts';
 
 export type EpistemicState = 'V' | 'D' | 'A' | 'U';
 
@@ -400,6 +400,7 @@ export interface AskTurn {
   providerId?: ModelProviderId;
   modelId?: string;
   piLoopPasses?: number;
+  latencyMs?: number;
   stagedOutboxId?: string;
   coldConstitutionContract?: {
     executedEffect: false;
@@ -419,6 +420,25 @@ export type ModelProviderId =
 
 export type ModelLocality = 'LOCAL_EDGE' | 'COLD_CONSTITUTION' | 'FRONTIER_API';
 
+export type ModelConnectionMode =
+  | 'LOCAL_DAEMON'
+  | 'APP_SUBSCRIPTION_CLI'
+  | 'APP_LOOPBACK_BRIDGE'
+  | 'OAUTH_ACCOUNT'
+  | 'SERVER_ENV_API'
+  | 'COLD_CONSTITUTION';
+
+export type SubscriptionEcosystem =
+  | 'local-edge'
+  | 'chatgpt-plus'
+  | 'claude-pro'
+  | 'google-ai-pro'
+  | 'copilot-pro'
+  | 'openrouter-oauth'
+  | 'api-only';
+
+export type SubscriptionCliBinary = 'claude' | 'codex' | 'gemini';
+
 export interface ModelProfileSpec {
   id: string;
   label: string;
@@ -434,6 +454,24 @@ export interface ModelProfileSpec {
   supportsPiLoopAdapter: boolean;
   piLoopAdapterRepo?: string;
   pullCommand: string;
+  connectionMode?: ModelConnectionMode;
+  subscriptionEcosystem?: SubscriptionEcosystem;
+  subscriptionTierLabel?: string;
+  cliBinaryName?: SubscriptionCliBinary;
+  cliCommandHint?: string;
+  loopbackEndpointUrl?: string;
+  dailyQuotaCap?: number;
+  isCustom?: boolean;
+}
+
+export interface SubscriptionUsageRecord {
+  dateIso: string;
+  callsUsed: number;
+}
+
+export interface SubscriptionCliBridgeStatus {
+  installed: boolean;
+  version: string | null;
 }
 
 export interface ModelDeploymentFit {
@@ -453,6 +491,18 @@ export interface ModelDeploymentFit {
   advisory: string;
 }
 
+export interface HostTelemetrySnapshot {
+  cpuModel: string;
+  cpuCores: number;
+  totalRamGb: number;
+  freeRamGb: number;
+  gpuName: string | null;
+  gpuVramTotalGb: number | null;
+  gpuVramUsedGb: number | null;
+  gpuTempCelsius: number | null;
+  source: 'nvidia-smi' | 'os-only';
+}
+
 export interface ProviderStatusSnapshot {
   checkedAt: string;
   localOllamaReachable: boolean;
@@ -463,6 +513,14 @@ export interface ProviderStatusSnapshot {
   openaiConfigured: boolean;
   anthropicConfigured: boolean;
   openrouterConfigured: boolean;
+  openrouterOAuthConnected?: boolean;
+  cliBridges?: {
+    claude: SubscriptionCliBridgeStatus;
+    codex: SubscriptionCliBridgeStatus;
+    gemini: SubscriptionCliBridgeStatus;
+  };
+  loopbackBridgeReachable?: Record<string, boolean>;
+  hostTelemetry?: HostTelemetrySnapshot;
 }
 
 export interface VaultChunk {
@@ -506,6 +564,10 @@ export interface OutboxAction {
   sourceAskId?: string;
   receiptHash?: string;
   rollbackReceiptHash?: string;
+  executionMode?: 'WAL_ONLY' | 'DISK_SANDBOX';
+  diskRealizedPath?: string;
+  diskSha256?: string;
+  diskBytes?: number;
 }
 
 export type BelnapTruthValue = 'T' | 'F' | 'N' | 'B';
@@ -625,4 +687,6 @@ export interface Node0FullState {
   vaultDocuments?: VaultDocument[];
   outboxActions?: OutboxAction[];
   selectedModelId?: string;
+  customModels?: ModelProfileSpec[];
+  subscriptionUsage?: Record<string, SubscriptionUsageRecord>;
 }

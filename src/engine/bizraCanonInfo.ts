@@ -9,14 +9,14 @@ import type {
   OutboxAction,
   ReceiptEntry,
   VaultDocument,
-} from '../types/bizra';
-import { evaluateFateGate } from './fateGate';
-import { ingestUserDocument, synthesizeGroundedMissionWithVault } from './memoryVault';
-import { evaluateModelDeploymentFit } from './modelRouter';
+} from '../types/bizra.ts';
+import { evaluateFateGate } from './fateGate.ts';
+import { ingestUserDocument, synthesizeGroundedMissionWithVault } from './memoryVault.ts';
+import { evaluateModelDeploymentFit } from './modelRouter.ts';
 import {
   decomposeAndSynthesizeCompoundAsk,
   evaluateMicroPermitSequence,
-} from './raslLifecycle';
+} from './raslLifecycle.ts';
 
 export type LivingLocale = 'en' | 'ar';
 
@@ -666,8 +666,11 @@ export function runThirtySecondWizardLaunch(params: {
   note2: string;
   query: string;
   modelId: string;
+  customProfile?: import('../types/bizra.ts').ModelProfileSpec;
   enableHaru4bVoice: boolean;
   remoteAnswerText?: string | null;
+  piLoopPasses?: number;
+  latencyMs?: number;
   persona: BondedPersona;
   tasks: NodeTask[];
   receipts: ReceiptEntry[];
@@ -710,6 +713,7 @@ export function runThirtySecondWizardLaunch(params: {
   const deploymentFit = evaluateModelDeploymentFit({
     modelId: params.modelId,
     enableHaru4bVoice: params.enableHaru4bVoice,
+    customModels: params.customProfile ? [params.customProfile] : [],
   });
 
   const cleanHumanSynthesis =
@@ -729,8 +733,11 @@ export function runThirtySecondWizardLaunch(params: {
     tasks: params.tasks,
     receipts: params.receipts,
     modelId: params.modelId,
+    customProfile: params.customProfile,
     remoteAnswerText: cleanHumanSynthesis,
-    piLoopPasses: params.modelId === 'qwen38-27b-piloop' ? 2 : 1,
+    piLoopPasses:
+      params.piLoopPasses ?? (params.modelId === 'qwen38-27b-piloop' ? 2 : 1),
+    latencyMs: params.latencyMs,
     timestamp: params.timestamp,
   });
 

@@ -4,7 +4,7 @@ import {
   canAuthorizeConsequentialEffect,
   computeDeterministicHash,
   evaluateFateGate,
-} from './fateGate';
+} from './fateGate.ts';
 import {
   createInitialLoopState,
   evaluateEvidenceQuality,
@@ -12,14 +12,14 @@ import {
   generateRsiOptimizationReport,
   runCompletePass,
   selectNextOptimalTaskId,
-} from './loopOrchestrator';
+} from './loopOrchestrator.ts';
 import {
   DEFAULT_WORKLOAD_PROFILE,
   HARU_4B_VOICE_SPEC,
   LIVE_NODE0_RUNTIME,
   TITAN_18_HX_SPEC,
   evaluateHostAllocation,
-} from './hostSubstrate';
+} from './hostSubstrate.ts';
 import {
   NODE0_HYPERGRAPH_EDGES,
   StateHashTable,
@@ -27,13 +27,13 @@ import {
   inferHhmmState,
   invokeAutopoieticKernel,
   runDiffusionGotSnr,
-} from './autopoieticKernel';
+} from './autopoieticKernel.ts';
 import {
   buildEpistemicPulseSeries,
   computeStabilityPct,
   easeOutCubic,
   interpolatePulseSeries,
-} from './epistemicPulse';
+} from './epistemicPulse.ts';
 import {
   DEFAULT_BONDED_PERSONA,
   DEFAULT_ONBOARDING_STATE,
@@ -42,12 +42,12 @@ import {
   runDemaExtractiveAsk,
   upgradeNode0SeasonRelease,
   validateOnboardingStep,
-} from './demaLifecycle';
+} from './demaLifecycle.ts';
 import {
   buildBibtexCitation,
   buildMonographMarkdown,
   computeDiffusionTrajectory,
-} from './researchMonograph';
+} from './researchMonograph.ts';
 import {
   CANDIDATE_RELEASE,
   INSTALL_TARGETS,
@@ -55,7 +55,7 @@ import {
   generateInstallerScript,
   generateSha256SumsManifest,
   sanitizePosixToken,
-} from './installManifest';
+} from './installManifest.ts';
 import {
   HOMEBASE_LIBRARY_CENSUS,
   HOROLOGICAL_MOVEMENTS,
@@ -67,7 +67,7 @@ import {
   evaluateMicroPermitSequence,
   evaluateThermalGuard,
   reconcileCrashRecovery,
-} from './raslLifecycle';
+} from './raslLifecycle.ts';
 import {
   BIZRA_SCALE_HORIZON,
   BIZRA_SEVEN_DRIFTS,
@@ -79,24 +79,28 @@ import {
   evaluateSwitchDuelOutcome,
   runThirtySecondWizardLaunch,
   synthesizeTwoNoteMission,
-} from './bizraCanonInfo';
+} from './bizraCanonInfo.ts';
 import {
   SOVEREIGN_MODEL_CATALOG,
+  SUBSCRIPTION_BRIDGE_PRESETS,
   buildModelfileSnippet,
+  createCustomModelProfile,
   evaluateModelDeploymentFit,
-} from './modelRouter';
+  evaluateSubscriptionQuota,
+  sanitizeLoopbackBridgeUrl,
+} from './modelRouter.ts';
 import {
   authorizeOutboxAction,
   ingestUserDocument,
   rollbackOutboxAction,
   searchVaultChunks,
   synthesizeGroundedMissionWithVault,
-} from './memoryVault';
+} from './memoryVault.ts';
 import {
   runMultiLensAudit,
   runRedTeamBattery,
   verifyReceiptWalChain,
-} from './auditHarness';
+} from './auditHarness.ts';
 import { createHash } from 'node:crypto';
 import {
   buildCanonicalEnvelope,
@@ -107,7 +111,7 @@ import {
   sha256HexRaw,
   verifyCanonicalEnvelope,
   verifyLeaseChain,
-} from './canonicalCodec';
+} from './canonicalCodec.ts';
 import {
   CROSS_REPO_AUTHORITY_MAP,
   GALAXY_ZFOLD6_COMPANION,
@@ -115,13 +119,13 @@ import {
   buildVerifiedRewardEpisode,
   evaluateFlagshipGates,
   sealGenesisBlockZero,
-} from './genesisCanon';
+} from './genesisCanon.ts';
 import {
   INITIAL_GATE_INPUT,
   INITIAL_NODE0_TASKS,
   INITIAL_RECEIPTS,
-} from '../data/node0SeedData';
-import type { FateEvaluationInput, NodeTask } from '../types/bizra';
+} from '../data/node0SeedData.ts';
+import type { FateEvaluationInput, NodeTask } from '../types/bizra.ts';
 
 const cleanGateInput: FateEvaluationInput = {
   claimId: 'clm-01',
@@ -1465,3 +1469,140 @@ test('30-second Sovereign Wizard creates SHA-256 Vault document, grounded Qwen P
   const wal = verifyReceiptWalChain([undoRes.newReceipt, ...INITIAL_RECEIPTS]);
   assert.equal(wal.intact, true);
 });
+
+test('Memory Vault normalizes CSV/TSV tables, safely extracts readable PDF text, and seals DISK_SANDBOX Outbox proofs', () => {
+  const csvDoc = ingestUserDocument({
+    filename: 'vendor-pricing.csv',
+    mimeType: 'text/csv',
+    timestamp: '2026-12-06T18:00:00Z',
+    content: [
+      'Vendor,TermMonths,AutoRenewUplift',
+      'AcmeCloud,24,14%',
+      'SovereignNode,12,0%',
+    ].join('\n'),
+  });
+  assert.ok(csvDoc.content.includes('TermMonths=24'));
+  assert.ok(csvDoc.content.includes('AutoRenewUplift=14%'));
+
+  const pdfPayload =
+    '%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\nBT (Section 4.1 Zero Cloud Egress Policy) Tj (Signed Dubai MSA 2026) Tj (Verified by Node0 Steward) Tj ET';
+  const pdfDoc = ingestUserDocument({
+    filename: 'policy.pdf',
+    mimeType: 'application/pdf',
+    timestamp: '2026-12-06T18:01:00Z',
+    content: pdfPayload,
+  });
+  assert.ok(pdfDoc.content.includes('Section 4.1 Zero Cloud Egress Policy'));
+
+  const compressedPdf = ingestUserDocument({
+    filename: 'compressed.pdf',
+    mimeType: 'application/pdf',
+    timestamp: '2026-12-06T18:01:30Z',
+    content: '%PDF-1.5\nstream\n\x78\x9c\x01\x02binary-flate\nendstream',
+  });
+  assert.ok(compressedPdf.content.includes('UNKNOWN'));
+
+  const idfHits = searchVaultChunks([csvDoc, pdfDoc], 'Zero Cloud Egress Policy', 2);
+  assert.ok(idfHits.length >= 1);
+  assert.equal(idfHits[0].filename, 'policy.pdf');
+
+  const synth = synthesizeGroundedMissionWithVault({
+    query: 'Summarize AutoRenewUplift in vendor-pricing',
+    docs: [csvDoc],
+    persona: DEFAULT_BONDED_PERSONA,
+    tasks: INITIAL_NODE0_TASKS,
+    receipts: INITIAL_RECEIPTS,
+    modelId: 'gemini-4-hydrogen',
+    piLoopPasses: 2,
+    latencyMs: 142,
+    timestamp: '2026-12-06T18:02:00Z',
+  });
+  assert.equal(synth.turn.latencyMs, 142);
+  assert.ok(synth.turn.answer.includes('142ms'));
+
+  const diskExec = authorizeOutboxAction(
+    synth.stagedAction,
+    INITIAL_RECEIPTS,
+    '2026-12-06T18:03:00Z',
+    {
+      realizedPath: 'outbox/mission-brief-test.md',
+      diskSha256: 'sha256:deadbeef',
+      diskBytes: 512,
+    }
+  );
+  assert.equal(diskExec.updatedAction.executionMode, 'DISK_SANDBOX');
+  assert.equal(diskExec.updatedAction.diskRealizedPath, 'outbox/mission-brief-test.md');
+  assert.equal(diskExec.updatedAction.diskBytes, 512);
+});
+
+test('Subscription Bridges enforce SSRF loopback guard, create custom frontier profiles, and enforce daily quota caps', () => {
+  assert.ok(SUBSCRIPTION_BRIDGE_PRESETS.length >= 5);
+
+  const remoteBlocked = sanitizeLoopbackBridgeUrl('https://evil.example.com/v1');
+  assert.equal(remoteBlocked.valid, false);
+
+  const metadataBlocked = sanitizeLoopbackBridgeUrl('http://169.254.169.254/latest/meta-data');
+  assert.equal(metadataBlocked.valid, false);
+
+  const credsBlocked = sanitizeLoopbackBridgeUrl('http://user:pass@127.0.0.1:4141/v1');
+  assert.equal(credsBlocked.valid, false);
+
+  const localPass = sanitizeLoopbackBridgeUrl('http://localhost:4141');
+  assert.equal(localPass.valid, true);
+  assert.equal(localPass.normalizedUrl, 'http://127.0.0.1:4141/v1');
+
+  const claudePreset = SUBSCRIPTION_BRIDGE_PRESETS.find(
+    (p) => p.id === 'preset-claude-pro-cli'
+  )!;
+  const created = createCustomModelProfile({
+    label: claudePreset.label,
+    runtimeModelTag: claudePreset.runtimeModelTag,
+    providerId: claudePreset.providerId,
+    connectionMode: claudePreset.connectionMode,
+    subscriptionEcosystem: claudePreset.ecosystem,
+    subscriptionTierLabel: claudePreset.subscriptionTierLabel,
+    cliBinaryName: claudePreset.cliBinaryName,
+    dailyQuotaCap: 2,
+  });
+  assert.equal(created.ok, true);
+  assert.ok(created.profile);
+  assert.equal(created.profile.connectionMode, 'APP_SUBSCRIPTION_CLI');
+  assert.equal(created.profile.cliBinaryName, 'claude');
+
+  const badTag = createCustomModelProfile({
+    label: 'Bad Inject',
+    runtimeModelTag: 'claude; rm -rf /',
+    providerId: 'anthropic',
+    connectionMode: 'APP_SUBSCRIPTION_CLI',
+    subscriptionEcosystem: 'claude-pro',
+    cliBinaryName: 'claude',
+  });
+  assert.equal(badTag.ok, false);
+
+  const today = '2026-12-06';
+  const within = evaluateSubscriptionQuota({
+    model: created.profile,
+    usageMap: { [created.profile.id]: { dateIso: today, callsUsed: 1 } },
+    todayIso: today,
+  });
+  assert.equal(within.withinQuota, true);
+  assert.equal(within.remaining, 1);
+
+  const capped = evaluateSubscriptionQuota({
+    model: created.profile,
+    usageMap: { [created.profile.id]: { dateIso: today, callsUsed: 2 } },
+    todayIso: today,
+  });
+  assert.equal(capped.withinQuota, false);
+  assert.equal(capped.remaining, 0);
+
+  const rolledDay = evaluateSubscriptionQuota({
+    model: created.profile,
+    usageMap: { [created.profile.id]: { dateIso: '2026-12-05', callsUsed: 2 } },
+    todayIso: today,
+  });
+  assert.equal(rolledDay.withinQuota, true);
+  assert.equal(rolledDay.usedToday, 0);
+});
+
+

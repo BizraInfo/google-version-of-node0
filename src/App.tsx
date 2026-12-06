@@ -1,18 +1,41 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AuditHarnessView } from './components/AuditHarnessView';
-import { BlueprintView } from './components/BlueprintView';
-import { ClosedLoopView } from './components/ClosedLoopView';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
-import { DemaOnboardingView } from './components/DemaOnboardingView';
-import { FateGateView } from './components/FateGateView';
-import { GenesisUrpView } from './components/GenesisUrpView';
-import { InstallView } from './components/InstallView';
 import { LandingView } from './components/LandingView';
-import { MemoryVaultView } from './components/MemoryVaultView';
-import { OverviewView } from './components/OverviewView';
-import { RaslHorologyView } from './components/RaslHorologyView';
-import { TaskDodView } from './components/TaskDodView';
 import { TopBar, type AppView } from './components/TopBar';
+
+const AuditHarnessView = lazy(() =>
+  import('./components/AuditHarnessView').then((m) => ({ default: m.AuditHarnessView }))
+);
+const BlueprintView = lazy(() =>
+  import('./components/BlueprintView').then((m) => ({ default: m.BlueprintView }))
+);
+const ClosedLoopView = lazy(() =>
+  import('./components/ClosedLoopView').then((m) => ({ default: m.ClosedLoopView }))
+);
+const DemaOnboardingView = lazy(() =>
+  import('./components/DemaOnboardingView').then((m) => ({ default: m.DemaOnboardingView }))
+);
+const FateGateView = lazy(() =>
+  import('./components/FateGateView').then((m) => ({ default: m.FateGateView }))
+);
+const GenesisUrpView = lazy(() =>
+  import('./components/GenesisUrpView').then((m) => ({ default: m.GenesisUrpView }))
+);
+const InstallView = lazy(() =>
+  import('./components/InstallView').then((m) => ({ default: m.InstallView }))
+);
+const MemoryVaultView = lazy(() =>
+  import('./components/MemoryVaultView').then((m) => ({ default: m.MemoryVaultView }))
+);
+const OverviewView = lazy(() =>
+  import('./components/OverviewView').then((m) => ({ default: m.OverviewView }))
+);
+const RaslHorologyView = lazy(() =>
+  import('./components/RaslHorologyView').then((m) => ({ default: m.RaslHorologyView }))
+);
+const TaskDodView = lazy(() =>
+  import('./components/TaskDodView').then((m) => ({ default: m.TaskDodView }))
+);
 import {
   INITIAL_GATE_INPUT,
   INITIAL_NODE0_TASKS,
@@ -58,12 +81,14 @@ import type {
   BondedPersona,
   FateEvaluationInput,
   GenesisRootStateSnapshot,
+  ModelProfileSpec,
   Node0FullState,
   NodeTask,
   OnboardingState,
   OutboxAction,
   ReceiptEntry,
   SeasonMigrationResult,
+  SubscriptionUsageRecord,
   VaultDocument,
 } from './types/bizra';
 
@@ -115,6 +140,13 @@ function loadInitialState(): Node0FullState {
             typeof parsed.selectedModelId === 'string' && parsed.selectedModelId.trim()
               ? parsed.selectedModelId
               : 'gemma4-12b-local',
+          customModels: Array.isArray(parsed.customModels)
+            ? parsed.customModels.slice(0, 32)
+            : [],
+          subscriptionUsage:
+            parsed.subscriptionUsage && typeof parsed.subscriptionUsage === 'object'
+              ? parsed.subscriptionUsage
+              : {},
         };
       }
     }
@@ -153,6 +185,12 @@ export default function App() {
   const [selectedModelId, setSelectedModelId] = useState<string>(
     initial.selectedModelId ?? 'gemma4-12b-local'
   );
+  const [customModels, setCustomModels] = useState<ModelProfileSpec[]>(
+    initial.customModels ?? []
+  );
+  const [subscriptionUsage, setSubscriptionUsage] = useState<
+    Record<string, SubscriptionUsageRecord>
+  >(initial.subscriptionUsage ?? {});
   const [genesisRoot, setGenesisRoot] = useState<GenesisRootStateSnapshot>(
     () =>
       initial.genesisRoot ??
@@ -210,6 +248,12 @@ export default function App() {
           if (typeof remote.selectedModelId === 'string' && remote.selectedModelId.trim()) {
             setSelectedModelId(remote.selectedModelId);
           }
+          if (Array.isArray(remote.customModels)) {
+            setCustomModels(remote.customModels.slice(0, 32));
+          }
+          if (remote.subscriptionUsage && typeof remote.subscriptionUsage === 'object') {
+            setSubscriptionUsage(remote.subscriptionUsage);
+          }
         }
       } catch {
         if (!cancelled) setServerHealthy(false);
@@ -239,6 +283,8 @@ export default function App() {
       vaultDocuments,
       outboxActions,
       selectedModelId,
+      customModels,
+      subscriptionUsage,
       ...(seasonMigration ? { seasonMigration } : {}),
     };
 
@@ -253,7 +299,10 @@ export default function App() {
     const timer = window.setTimeout(() => {
       fetch('/api/node0/state', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'bizra-node0-client',
+        },
         body: JSON.stringify({ state: payload }),
       })
         .then((res) => {
@@ -278,6 +327,8 @@ export default function App() {
     vaultDocuments,
     outboxActions,
     selectedModelId,
+    customModels,
+    subscriptionUsage,
   ]);
 
   const gateResult = useMemo(() => evaluateFateGate(gateInput), [gateInput]);
@@ -579,11 +630,16 @@ export default function App() {
       vaultDocuments,
       outboxActions,
       selectedModelId,
+      customModels,
+      subscriptionUsage,
     };
 
     fetch('/api/node0/onboarding', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'bizra-node0-client',
+      },
       body: JSON.stringify({
         ownerHandle: payload.persona.ownerHandle,
         nodeName: payload.persona.nodeName,
@@ -607,7 +663,10 @@ export default function App() {
     try {
       const res = await fetch('/api/genesis/seal', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'bizra-node0-client',
+        },
         body: JSON.stringify({ timestamp }),
       });
       const body = (await res.json()) as {
@@ -654,12 +713,37 @@ export default function App() {
     return localRes;
   }, [genesisRoot]);
 
+  const handleAddCustomModel = useCallback((profile: ModelProfileSpec) => {
+    setCustomModels((prev) => {
+      const filtered = prev.filter(
+        (m) => m.id !== profile.id && m.runtimeModelTag !== profile.runtimeModelTag
+      );
+      return [profile, ...filtered].slice(0, 32);
+    });
+    setSelectedModelId(profile.id);
+  }, []);
+
+  const handleDeleteCustomModel = useCallback(
+    (modelId: string) => {
+      setCustomModels((prev) => prev.filter((m) => m.id !== modelId));
+      if (selectedModelId === modelId) {
+        setSelectedModelId('gemma4-12b-local');
+      }
+    },
+    [selectedModelId]
+  );
+
   const handleSubmitAsk = (params: {
     query: string;
     modelId: string;
+    customProfile?: ModelProfileSpec;
     remoteAnswerText?: string | null;
     piLoopPasses?: number;
+    latencyMs?: number;
+    usageRecord?: SubscriptionUsageRecord;
   }) => {
+    const resolvedCustom =
+      params.customProfile ?? customModels.find((m) => m.id === params.modelId);
     const synth = synthesizeGroundedMissionWithVault({
       query: params.query,
       docs: vaultDocuments,
@@ -667,12 +751,20 @@ export default function App() {
       tasks,
       receipts,
       modelId: params.modelId,
+      customProfile: resolvedCustom,
       remoteAnswerText: params.remoteAnswerText,
       piLoopPasses: params.piLoopPasses,
+      latencyMs: params.latencyMs,
       timestamp: new Date().toISOString(),
     });
     setAskHistory((prev) => [synth.turn, ...prev].slice(0, 12));
     setOutboxActions((prev) => [synth.stagedAction, ...prev].slice(0, 24));
+    if (params.usageRecord) {
+      setSubscriptionUsage((prev) => ({
+        ...prev,
+        [params.modelId]: params.usageRecord!,
+      }));
+    }
   };
 
   const handleAddVaultDocument = (doc: VaultDocument) => {
@@ -686,13 +778,51 @@ export default function App() {
     setVaultDocuments((prev) => prev.filter((doc) => doc.id !== docId));
   };
 
-  const handleAuthorizeOutbox = (actionId: string) => {
+  const handleAuthorizeOutbox = async (actionId: string) => {
     const target = outboxActions.find((a) => a.id === actionId);
     if (!target) return;
+
+    let diskProof:
+      | { realizedPath?: string; diskSha256?: string; diskBytes?: number }
+      | undefined;
+
+    try {
+      const res = await fetch('/api/outbox/execute', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'bizra-node0-client',
+        },
+        body: JSON.stringify({
+          actionId: target.id,
+          targetPath: target.targetPath,
+          artifactContent: target.artifactContent,
+        }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          ok?: boolean;
+          realizedPath?: string;
+          diskSha256?: string;
+          diskBytes?: number;
+        };
+        if (data.ok && data.realizedPath) {
+          diskProof = {
+            realizedPath: data.realizedPath,
+            diskSha256: data.diskSha256,
+            diskBytes: data.diskBytes,
+          };
+        }
+      }
+    } catch {
+      // Static/offline fallback still seals WAL receipt cleanly
+    }
+
     const { updatedAction, newReceipt } = authorizeOutboxAction(
       target,
       receipts,
-      new Date().toISOString()
+      new Date().toISOString(),
+      diskProof
     );
     setOutboxActions((prev) =>
       prev.map((a) => (a.id === actionId ? updatedAction : a))
@@ -702,9 +832,26 @@ export default function App() {
     }
   };
 
-  const handleRollbackOutbox = (actionId: string) => {
+  const handleRollbackOutbox = async (actionId: string) => {
     const target = outboxActions.find((a) => a.id === actionId);
     if (!target) return;
+
+    try {
+      await fetch('/api/outbox/rollback', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'bizra-node0-client',
+        },
+        body: JSON.stringify({
+          actionId: target.id,
+          targetPath: target.diskRealizedPath || target.targetPath,
+        }),
+      });
+    } catch {
+      // Offline rollback proceeds cleanly
+    }
+
     const { updatedAction, newReceipt } = rollbackOutboxAction(
       target,
       receipts,
@@ -718,7 +865,9 @@ export default function App() {
     }
   };
 
-  const handleCommitWizardLaunch = (result: ThirtySecondWizardLaunchResult) => {
+  const handleCommitWizardLaunch = (
+    result: ThirtySecondWizardLaunchResult & { usageRecord?: SubscriptionUsageRecord }
+  ) => {
     setPersona(result.updatedPersona);
     setVaultDocuments((prev) => {
       const deduped = prev.filter((item) => item.id !== result.document.id);
@@ -731,6 +880,12 @@ export default function App() {
     });
     if (result.turn.modelId) {
       setSelectedModelId(result.turn.modelId);
+      if (result.usageRecord) {
+        setSubscriptionUsage((prev) => ({
+          ...prev,
+          [result.turn.modelId!]: result.usageRecord!,
+        }));
+      }
     }
   };
 
@@ -771,10 +926,15 @@ export default function App() {
     setVaultDocuments(fresh.vaultDocuments ?? INITIAL_VAULT_DOCUMENTS);
     setOutboxActions(fresh.outboxActions ?? INITIAL_OUTBOX_ACTIONS);
     setSelectedModelId(fresh.selectedModelId ?? 'gemma4-12b-local');
+    setCustomModels([]);
+    setSubscriptionUsage({});
     setSeasonMigration(null);
     if (fresh.genesisRoot) setGenesisRoot(fresh.genesisRoot);
 
-    fetch('/api/node0/reset', { method: 'POST' }).catch(() => {
+    fetch('/api/node0/reset', {
+      method: 'POST',
+      headers: { 'X-Requested-With': 'bizra-node0-client' },
+    }).catch(() => {
       // Ignore offline errors
     });
   };
@@ -797,6 +957,8 @@ export default function App() {
             gateInput={gateInput}
             gateResult={gateResult}
             selectedModelId={selectedModelId}
+            customModels={customModels}
+            subscriptionUsage={subscriptionUsage}
             outboxActions={outboxActions}
             onSelectModelId={setSelectedModelId}
             onCommitWizardLaunch={handleCommitWizardLaunch}
@@ -806,129 +968,141 @@ export default function App() {
             onRunLoopPass={handleRunFullPass}
           />
         )}
-        {activeView === 'install' && (
-          <InstallView onNavigate={setActiveView} />
-        )}
-        {activeView === 'overview' && (
-          <OverviewView
-            model={model}
-            tasks={tasks}
-            receipts={receipts}
-            gateResult={gateResult}
-            persona={persona}
-            onboarding={onboarding}
-            serverHealthy={serverHealthy}
-            onNavigate={setActiveView}
-            onRunLoopPass={handleRunFullPass}
-            onOpenCommandPalette={() => setPaletteOpen(true)}
-          />
-        )}
-        {activeView === 'dema' && (
-          <DemaOnboardingView
-            onboarding={onboarding}
-            persona={persona}
-            tasks={tasks}
-            receipts={receipts}
-            model={model}
-            askHistory={askHistory}
-            vaultDocuments={vaultDocuments}
-            selectedModelId={selectedModelId}
-            seasonMigration={seasonMigration}
-            serverHealthy={serverHealthy}
-            onSelectModelId={setSelectedModelId}
-            onCompleteOnboarding={handleCompleteOnboarding}
-            onSubmitAsk={handleSubmitAsk}
-            onTogglePinAsk={handleTogglePinAsk}
-            onMigrateSeasonRelease={handleMigrateSeasonRelease}
-            onNavigate={setActiveView}
-          />
-        )}
-        {activeView === 'memory' && (
-          <MemoryVaultView
-            vaultDocuments={vaultDocuments}
-            outboxActions={outboxActions}
-            askHistory={askHistory}
-            onAddDocument={handleAddVaultDocument}
-            onDeleteDocument={handleDeleteVaultDocument}
-            onAuthorizeOutbox={handleAuthorizeOutbox}
-            onRollbackOutbox={handleRollbackOutbox}
-            onTogglePinAsk={handleTogglePinAsk}
-            onNavigate={setActiveView}
-          />
-        )}
-        {activeView === 'loop' && (
-          <ClosedLoopView
-            model={model}
-            tasks={tasks}
-            receipts={receipts}
-            gateResult={gateResult}
-            onSelectTask={handleSelectTask}
-            onStepStation={handleStepStation}
-            onRunFullPass={handleRunFullPass}
-            onResetLoop={handleResetLoop}
-          />
-        )}
-        {activeView === 'tasks' && (
-          <TaskDodView
-            tasks={tasks}
-            onAddTask={handleAddTask}
-            onToggleCriterion={handleToggleCriterion}
-            onSetRegressions={handleSetRegressions}
-            onVerifyTaskGate={handleVerifyTaskGate}
-            onNavigate={setActiveView}
-          />
-        )}
-        {activeView === 'gate' && (
-          <FateGateView
-            gateInput={gateInput}
-            gateResult={gateResult}
-            receipts={receipts}
-            onUpdateGateInput={handleUpdateGateInput}
-            onCommitReceipt={handleCommitReceipt}
-            onResetLedger={handleResetLedger}
-            onNavigate={setActiveView}
-          />
-        )}
-        {activeView === 'audit' && (
-          <AuditHarnessView
-            model={model}
-            tasks={tasks}
-            receipts={receipts}
-            gateInput={gateInput}
-            persona={persona}
-            onboarding={onboarding}
-            serverHealthy={serverHealthy}
-            onNavigate={setActiveView}
-            onRunSpearpointPass={handleRunSpearpointFromAudit}
-          />
-        )}
-        {activeView === 'genesis' && (
-          <GenesisUrpView
-            genesisRoot={genesisRoot}
-            persona={persona}
-            onboarding={onboarding}
-            tasks={tasks}
-            receipts={receipts}
-            onSealGenesis={handleSealGenesis}
-            onNavigate={setActiveView}
-          />
-        )}
-        {activeView === 'rasl' && (
-          <RaslHorologyView
-            model={model}
-            tasks={tasks}
-            receipts={receipts}
-            onNavigate={setActiveView}
-          />
-        )}
-        {activeView === 'blueprint' && (
-          <BlueprintView
-            model={model}
-            tasks={tasks}
-            receipts={receipts}
-            persona={persona}
-          />
-        )}
+        <Suspense
+          fallback={
+            <div className="mx-auto max-w-[1280px] px-8 py-16 font-mono-tabular text-xs text-[#9A927B]">
+              Loading sovereign module...
+            </div>
+          }
+        >
+          {activeView === 'install' && (
+            <InstallView onNavigate={setActiveView} />
+          )}
+          {activeView === 'overview' && (
+            <OverviewView
+              model={model}
+              tasks={tasks}
+              receipts={receipts}
+              gateResult={gateResult}
+              persona={persona}
+              onboarding={onboarding}
+              serverHealthy={serverHealthy}
+              onNavigate={setActiveView}
+              onRunLoopPass={handleRunFullPass}
+              onOpenCommandPalette={() => setPaletteOpen(true)}
+            />
+          )}
+          {activeView === 'dema' && (
+            <DemaOnboardingView
+              onboarding={onboarding}
+              persona={persona}
+              tasks={tasks}
+              receipts={receipts}
+              model={model}
+              askHistory={askHistory}
+              vaultDocuments={vaultDocuments}
+              selectedModelId={selectedModelId}
+              customModels={customModels}
+              subscriptionUsage={subscriptionUsage}
+              seasonMigration={seasonMigration}
+              serverHealthy={serverHealthy}
+              onSelectModelId={setSelectedModelId}
+              onAddCustomModel={handleAddCustomModel}
+              onDeleteCustomModel={handleDeleteCustomModel}
+              onCompleteOnboarding={handleCompleteOnboarding}
+              onSubmitAsk={handleSubmitAsk}
+              onTogglePinAsk={handleTogglePinAsk}
+              onMigrateSeasonRelease={handleMigrateSeasonRelease}
+              onNavigate={setActiveView}
+            />
+          )}
+          {activeView === 'memory' && (
+            <MemoryVaultView
+              vaultDocuments={vaultDocuments}
+              outboxActions={outboxActions}
+              askHistory={askHistory}
+              onAddDocument={handleAddVaultDocument}
+              onDeleteDocument={handleDeleteVaultDocument}
+              onAuthorizeOutbox={handleAuthorizeOutbox}
+              onRollbackOutbox={handleRollbackOutbox}
+              onTogglePinAsk={handleTogglePinAsk}
+              onNavigate={setActiveView}
+            />
+          )}
+          {activeView === 'loop' && (
+            <ClosedLoopView
+              model={model}
+              tasks={tasks}
+              receipts={receipts}
+              gateResult={gateResult}
+              onSelectTask={handleSelectTask}
+              onStepStation={handleStepStation}
+              onRunFullPass={handleRunFullPass}
+              onResetLoop={handleResetLoop}
+            />
+          )}
+          {activeView === 'tasks' && (
+            <TaskDodView
+              tasks={tasks}
+              onAddTask={handleAddTask}
+              onToggleCriterion={handleToggleCriterion}
+              onSetRegressions={handleSetRegressions}
+              onVerifyTaskGate={handleVerifyTaskGate}
+              onNavigate={setActiveView}
+            />
+          )}
+          {activeView === 'gate' && (
+            <FateGateView
+              gateInput={gateInput}
+              gateResult={gateResult}
+              receipts={receipts}
+              onUpdateGateInput={handleUpdateGateInput}
+              onCommitReceipt={handleCommitReceipt}
+              onResetLedger={handleResetLedger}
+              onNavigate={setActiveView}
+            />
+          )}
+          {activeView === 'audit' && (
+            <AuditHarnessView
+              model={model}
+              tasks={tasks}
+              receipts={receipts}
+              gateInput={gateInput}
+              persona={persona}
+              onboarding={onboarding}
+              serverHealthy={serverHealthy}
+              onNavigate={setActiveView}
+              onRunSpearpointPass={handleRunSpearpointFromAudit}
+            />
+          )}
+          {activeView === 'genesis' && (
+            <GenesisUrpView
+              genesisRoot={genesisRoot}
+              persona={persona}
+              onboarding={onboarding}
+              tasks={tasks}
+              receipts={receipts}
+              onSealGenesis={handleSealGenesis}
+              onNavigate={setActiveView}
+            />
+          )}
+          {activeView === 'rasl' && (
+            <RaslHorologyView
+              model={model}
+              tasks={tasks}
+              receipts={receipts}
+              onNavigate={setActiveView}
+            />
+          )}
+          {activeView === 'blueprint' && (
+            <BlueprintView
+              model={model}
+              tasks={tasks}
+              receipts={receipts}
+              persona={persona}
+            />
+          )}
+        </Suspense>
       </main>
 
       <CommandPaletteModal

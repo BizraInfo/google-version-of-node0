@@ -1,17 +1,21 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronRight,
   Cpu,
   FolderArchive,
   GitMerge,
+  KeyRound,
+  Link2,
   Mic,
   MicOff,
   Pin,
+  Plus,
   RefreshCw,
   Send,
   ShieldCheck,
   Terminal,
+  Trash2,
   UserCheck,
   Volume2,
   VolumeX,
@@ -25,7 +29,11 @@ import { GALAXY_ZFOLD6_COMPANION } from '../engine/genesisCanon';
 import { HARU_4B_VOICE_SPEC } from '../engine/hostSubstrate';
 import {
   SOVEREIGN_MODEL_CATALOG,
+  SUBSCRIPTION_BRIDGE_PRESETS,
+  type SubscriptionBridgePreset,
+  createCustomModelProfile,
   evaluateModelDeploymentFit,
+  evaluateSubscriptionQuota,
   findModelProfile,
 } from '../engine/modelRouter';
 import { searchVaultChunks } from '../engine/memoryVault';
@@ -34,12 +42,18 @@ import type {
   AccmWorldModel,
   AskTurn,
   BondedPersona,
+  ModelConnectionMode,
+  ModelProfileSpec,
+  ModelProviderId,
   NodeTask,
   OnboardingState,
   PersonaTemperament,
   ProviderStatusSnapshot,
   ReceiptEntry,
   SeasonMigrationResult,
+  SubscriptionCliBinary,
+  SubscriptionEcosystem,
+  SubscriptionUsageRecord,
   VaultDocument,
   VoiceBindingMode,
 } from '../types/bizra';
@@ -54,9 +68,13 @@ interface DemaOnboardingViewProps {
   askHistory: AskTurn[];
   vaultDocuments: VaultDocument[];
   selectedModelId: string;
+  customModels?: ModelProfileSpec[];
+  subscriptionUsage?: Record<string, SubscriptionUsageRecord>;
   seasonMigration?: SeasonMigrationResult | null;
   serverHealthy: boolean | null;
   onSelectModelId: (modelId: string) => void;
+  onAddCustomModel: (profile: ModelProfileSpec) => void;
+  onDeleteCustomModel: (modelId: string) => void;
   onCompleteOnboarding: (payload: {
     persona: BondedPersona;
     onboarding: OnboardingState;
@@ -66,8 +84,11 @@ interface DemaOnboardingViewProps {
   onSubmitAsk: (params: {
     query: string;
     modelId: string;
+    customProfile?: ModelProfileSpec;
     remoteAnswerText?: string | null;
     piLoopPasses?: number;
+    latencyMs?: number;
+    usageRecord?: SubscriptionUsageRecord;
   }) => void;
   onTogglePinAsk: (askId: string) => void;
   onMigrateSeasonRelease: () => void;
@@ -111,9 +132,13 @@ export const DemaOnboardingView: React.FC<DemaOnboardingViewProps> = ({
   askHistory,
   vaultDocuments,
   selectedModelId,
+  customModels = [],
+  subscriptionUsage = {},
   seasonMigration,
   serverHealthy,
   onSelectModelId,
+  onAddCustomModel,
+  onDeleteCustomModel,
   onCompleteOnboarding,
   onSubmitAsk,
   onTogglePinAsk,
@@ -170,12 +195,29 @@ export const DemaOnboardingView: React.FC<DemaOnboardingViewProps> = ({
   const [providerStatus, setProviderStatus] =
     useState<ProviderStatusSnapshot | null>(null);
   const [checkingProviders, setCheckingProviders] = useState(false);
+  const [showAddModelDrawer, setShowAddModelDrawer] = useState(false);
+  const [customLabel, setCustomLabel] = useState('');
+  const [customTag, setCustomTag] = useState('');
+  const [customProvider, setCustomProvider] = useState<ModelProviderId>('anthropic');
+  const [customMode, setCustomMode] = useState<ModelConnectionMode>('APP_SUBSCRIPTION_CLI');
+  const [customEcosystem, setCustomEcosystem] = useState<SubscriptionEcosystem>('claude-pro');
+  const [customCliBinary, setCustomCliBinary] = useState<SubscriptionCliBinary>('claude');
+  const [customLoopbackUrl, setCustomLoopbackUrl] = useState('http://127.0.0.1:4141/v1');
+  const [customDailyCap, setCustomDailyCap] = useState('50');
+  const [customFormError, setCustomFormError] = useState<string | null>(null);
+  const [oauthConnecting, setOauthConnecting] = useState(false);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
 
-  const selectedModel = findModelProfile(selectedModelId);
+  const allModels = useMemo(
+    () => [...customModels, ...SOVEREIGN_MODEL_CATALOG],
+    [customModels]
+  );
+
+  const selectedModel = findModelProfile(selectedModelId, customModels);
   const deploymentFit = evaluateModelDeploymentFit({
     modelId: selectedModel.id,
     enableHaru4bVoice: voiceMode === 'HARU_4B_DUPLEX',
+    customModels,
   });
 
   const probeProviders = async () => {
@@ -195,7 +237,26 @@ export const DemaOnboardingView: React.FC<DemaOnboardingViewProps> = ({
 
   useEffect(() => {
     void probeProviders();
+
+    const handleOAuthMessage = (event: MessageEvent) => {
+      if (
+        !event.origin.endsWith('.run.app') &&
+        !event.origin.includes('localhost') &&
+        !event.origin.includes('127.0.0.1')
+      ) {
+        return;
+      }
+      const msg = event.data as { type?: string; provider?: string } | null;
+      if (msg?.type === 'OAUTH_AUTH_SUCCESS') {
+        setOauthConnecting(false);
+        setCustomFormError(null);
+        void probeProviders();
+      }
+    };
+
+    window.addEventListener('message', handleOAuthMessage);
     return () => {
+      window.removeEventListener('message', handleOAuthMessage);
       recognitionRef.current?.stop();
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
         window.speechSynthesis.cancel();
@@ -273,14 +334,22 @@ export const DemaOnboardingView: React.FC<DemaOnboardingViewProps> = ({
 
     setSynthesizing(true);
     try {
+      const supportsPiLoop =
+        selectedModel.supportsPiLoopAdapter ||
+        selectedModel.locality === 'FRONTIER_API' ||
+        selectedModel.providerId === 'local-llamacpp';
       const vaultMatches = searchVaultChunks(vaultDocuments, trimmed, 5);
       const res = await fetch('/api/mission/synthesize', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'bizra-node0-client',
+        },
         body: JSON.stringify({
           query: trimmed,
           modelId: selectedModel.id,
-          usePiLoop: usePiLoop && selectedModel.supportsPiLoopAdapter,
+          customProfile: selectedModel.isCustom ? selectedModel : undefined,
+          usePiLoop: usePiLoop && supportsPiLoop,
           language: voiceLang.startsWith('ar') ? 'ar' : 'en',
           vaultChunks: vaultMatches.map((c) => ({
             filename: c.filename,
@@ -297,6 +366,8 @@ export const DemaOnboardingView: React.FC<DemaOnboardingViewProps> = ({
         pullCommand?: string;
         answerText?: string | null;
         piLoopPasses?: number;
+        latencyMs?: number;
+        usageRecord?: SubscriptionUsageRecord;
       };
 
       if (!res.ok || !payload.ok) {
@@ -313,8 +384,11 @@ export const DemaOnboardingView: React.FC<DemaOnboardingViewProps> = ({
       onSubmitAsk({
         query: trimmed,
         modelId: selectedModel.id,
+        customProfile: selectedModel.isCustom ? selectedModel : undefined,
         remoteAnswerText: payload.answerText ?? null,
         piLoopPasses: payload.piLoopPasses ?? 1,
+        latencyMs: payload.latencyMs,
+        usageRecord: payload.usageRecord,
       });
       setAskQuery('');
     } catch {
@@ -403,10 +477,37 @@ export const DemaOnboardingView: React.FC<DemaOnboardingViewProps> = ({
     window.speechSynthesis.speak(utterance);
   };
 
-  const isProviderReady = (modelId: string): { label: string; ready: boolean } => {
-    const spec = findModelProfile(modelId);
-    if (spec.providerId === 'cold-extractive') return { label: 'ALWAYS READY', ready: true };
+  const isProviderReady = (spec: ModelProfileSpec): { label: string; ready: boolean } => {
+    if (spec.providerId === 'cold-extractive' || spec.connectionMode === 'COLD_CONSTITUTION') {
+      return { label: 'ALWAYS READY', ready: true };
+    }
     if (!providerStatus) return { label: 'CHECKING...', ready: false };
+
+    if (spec.connectionMode === 'APP_SUBSCRIPTION_CLI') {
+      const cliBin =
+        spec.cliBinaryName ??
+        (spec.providerId === 'anthropic'
+          ? 'claude'
+          : spec.providerId === 'gemini'
+            ? 'gemini'
+            : 'codex');
+      return providerStatus.cliBridges?.[cliBin]?.installed
+        ? { label: `CLI READY (${cliBin})`, ready: true }
+        : { label: `SETUP ${cliBin.toUpperCase()} CLI`, ready: false };
+    }
+    if (spec.connectionMode === 'APP_LOOPBACK_BRIDGE') {
+      return providerStatus.loopbackBridgeReachable?.[spec.id]
+        ? { label: 'BRIDGE LIVE', ready: true }
+        : { label: 'BRIDGE OFFLINE', ready: false };
+    }
+    if (spec.connectionMode === 'OAUTH_ACCOUNT' || spec.providerId === 'openrouter') {
+      if (providerStatus.openrouterOAuthConnected) {
+        return { label: 'OAUTH LINKED', ready: true };
+      }
+      return providerStatus.openrouterConfigured
+        ? { label: 'SECRET READY', ready: true }
+        : { label: 'CONNECT OAUTH', ready: false };
+    }
     if (spec.providerId === 'local-ollama') {
       return providerStatus.localOllamaReachable
         ? { label: 'OLLAMA LIVE', ready: true }
@@ -427,14 +528,96 @@ export const DemaOnboardingView: React.FC<DemaOnboardingViewProps> = ({
         ? { label: 'SECRET READY', ready: true }
         : { label: 'SET OPENAI KEY', ready: false };
     }
-    if (spec.providerId === 'anthropic') {
-      return providerStatus.anthropicConfigured
-        ? { label: 'SECRET READY', ready: true }
-        : { label: 'SET CLAUDE KEY', ready: false };
-    }
-    return providerStatus.openrouterConfigured
+    return providerStatus.anthropicConfigured
       ? { label: 'SECRET READY', ready: true }
-      : { label: 'SET ROUTER KEY', ready: false };
+      : { label: 'SET CLAUDE KEY', ready: false };
+  };
+
+  const handleConnectOpenRouterOAuth = async () => {
+    setCustomFormError(null);
+    setOauthConnecting(true);
+    try {
+      const res = await fetch('/api/oauth/openrouter/url');
+      if (!res.ok) {
+        setOauthConnecting(false);
+        setCustomFormError('Could not initialize OpenRouter OAuth PKCE session.');
+        return;
+      }
+      const data = (await res.json()) as { url?: string };
+      if (!data.url) {
+        setOauthConnecting(false);
+        setCustomFormError('Missing OAuth authorization URL.');
+        return;
+      }
+      const popup = window.open(data.url, 'oauth_popup', 'width=600,height=700');
+      if (!popup) {
+        setOauthConnecting(false);
+        setCustomFormError('Browser blocked the OAuth popup window. Allow popups for this site and click again.');
+      }
+    } catch {
+      setOauthConnecting(false);
+      setCustomFormError('Network error while preparing OpenRouter OAuth URL.');
+    }
+  };
+
+  const handleDisconnectOpenRouter = async () => {
+    try {
+      await fetch('/api/oauth/openrouter/disconnect', {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'bizra-node0-client' },
+      });
+      await probeProviders();
+    } catch {
+      // Ignore disconnect errors cleanly
+    }
+  };
+
+  const handleAddPresetBridge = (preset: SubscriptionBridgePreset) => {
+    setCustomFormError(null);
+    const created = createCustomModelProfile({
+      label: preset.label,
+      runtimeModelTag: preset.runtimeModelTag,
+      providerId: preset.providerId,
+      connectionMode: preset.connectionMode,
+      subscriptionEcosystem: preset.ecosystem,
+      subscriptionTierLabel: preset.subscriptionTierLabel,
+      cliBinaryName: preset.cliBinaryName,
+      loopbackEndpointUrl: preset.loopbackEndpointUrl,
+      dailyQuotaCap: preset.dailyQuotaCap,
+      architectureNote: preset.note,
+    });
+    if (!created.ok || !created.profile) {
+      setCustomFormError(created.error ?? 'Could not create preset profile.');
+      return;
+    }
+    onAddCustomModel(created.profile);
+    void probeProviders();
+  };
+
+  const handleCreateCustomProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    setCustomFormError(null);
+    const capNum = Number(customDailyCap);
+    const created = createCustomModelProfile({
+      label: customLabel,
+      runtimeModelTag: customTag,
+      providerId: customProvider,
+      connectionMode: customMode,
+      subscriptionEcosystem: customEcosystem,
+      cliBinaryName: customMode === 'APP_SUBSCRIPTION_CLI' ? customCliBinary : undefined,
+      loopbackEndpointUrl:
+        customMode === 'APP_LOOPBACK_BRIDGE' ? customLoopbackUrl : undefined,
+      dailyQuotaCap: Number.isFinite(capNum) && capNum >= 1 ? capNum : undefined,
+    });
+    if (!created.ok || !created.profile) {
+      setCustomFormError(created.error ?? 'Invalid custom model configuration.');
+      return;
+    }
+    onAddCustomModel(created.profile);
+    setCustomLabel('');
+    setCustomTag('');
+    setShowAddModelDrawer(false);
+    void probeProviders();
   };
 
   const verifiedCount = tasks.filter((t) => t.status === 'VERIFIED').length;
@@ -482,7 +665,7 @@ export const DemaOnboardingView: React.FC<DemaOnboardingViewProps> = ({
         </div>
       </div>
 
-      {/* Sovereign Local Model & Frontier API Router Studio */}
+      {/* Sovereign Local Model & Frontier Subscription Account Router Studio */}
       <section
         aria-label="Sovereign Local and Frontier Model Studio"
         className="border border-[var(--rule)] bg-[#070C18] p-5 space-y-4"
@@ -492,16 +675,18 @@ export const DemaOnboardingView: React.FC<DemaOnboardingViewProps> = ({
             <Cpu className="h-4 w-4 text-[#C9A962]" aria-hidden="true" />
             <div>
               <h2 className="text-sm font-semibold text-[#F4EFE3]">
-                Sovereign Model Router · Local Edge First + Multi-Provider Frontier
+                Sovereign Model Router · Local Edge + App Subscriptions + Frontier Accounts
               </h2>
               <p className="text-[11px] text-[#9A927B]">
-                Cold Constitution verifies Vault &amp; WAL facts · Chosen model only explains (cloud keys read strictly server-side from Settings &gt; Secrets)
+                Connect ChatGPT Plus, Claude Pro/Max, Google AI Pro, GitHub Copilot Pro bridges, or 1-click OpenRouter OAuth—no raw API key paste in browser
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {selectedModel.supportsPiLoopAdapter && (
+            {(selectedModel.supportsPiLoopAdapter ||
+              selectedModel.locality === 'FRONTIER_API' ||
+              selectedModel.providerId === 'local-llamacpp') && (
               <label className="inline-flex cursor-pointer items-center gap-2 border border-[#AD914F]/60 bg-[#020408] px-3 py-1.5 text-[11px] text-[#C9A962]">
                 <input
                   type="checkbox"
@@ -509,9 +694,19 @@ export const DemaOnboardingView: React.FC<DemaOnboardingViewProps> = ({
                   onChange={(e) => setUsePiLoop(e.target.checked)}
                   className="h-3.5 w-3.5 accent-[#C9A962]"
                 />
-                HF Pi-Loop 2-Pass Critique
+                Pi-Loop 2-Pass Critique
               </label>
             )}
+            <button
+              type="button"
+              onClick={() => setShowAddModelDrawer((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 border border-[#AD914F] bg-[#C9A962] px-3 py-1.5 text-[11px] font-semibold text-[#020408] hover:bg-[#F4EFE3]"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              {showAddModelDrawer
+                ? 'Close Subscription Builder'
+                : 'Add Subscription / Frontier Model'}
+            </button>
             <button
               type="button"
               onClick={() => void probeProviders()}
@@ -522,25 +717,252 @@ export const DemaOnboardingView: React.FC<DemaOnboardingViewProps> = ({
                 className={`h-3 w-3 ${checkingProviders ? 'animate-spin' : ''}`}
                 aria-hidden="true"
               />
-              Probe Local &amp; Cloud Routes
+              Probe Local &amp; Subscription Bridges
             </button>
           </div>
         </div>
 
+        {/* Expandable Subscription Account & Custom Frontier Builder */}
+        {showAddModelDrawer && (
+          <div className="space-y-4 border border-[#C9A962]/50 bg-[#020408] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--rule)] pb-3">
+              <div>
+                <h3 className="text-xs font-semibold text-[#F4EFE3]">
+                  1-Click App Subscription Presets &amp; OAuth Account Link
+                </h3>
+                <p className="text-[11px] text-[#9A927B]">
+                  Add a preconfigured subscription route immediately, or link OpenRouter OAuth PKCE cleanly in a popup.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {providerStatus?.openrouterOAuthConnected ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleDisconnectOpenRouter()}
+                    className="inline-flex items-center gap-1.5 border border-[#7BA098] bg-[#0A1916] px-3 py-1.5 text-[11px] font-semibold text-[#7BA098] hover:border-[#C38787] hover:text-[#C38787]"
+                  >
+                    <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    OpenRouter OAuth Linked (Disconnect)
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void handleConnectOpenRouterOAuth()}
+                    disabled={oauthConnecting}
+                    className="inline-flex items-center gap-1.5 border border-[#7BA098] bg-[#0A1916] px-3 py-1.5 text-[11px] font-semibold text-[#7BA098] hover:border-[#F4EFE3] hover:text-[#F4EFE3] disabled:opacity-60"
+                  >
+                    <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                    {oauthConnecting ? 'Waiting for OAuth Popup…' : 'Connect OpenRouter OAuth Account'}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {customFormError && (
+              <p
+                role="alert"
+                className="border border-[#C38787] bg-[#210F12] px-3 py-2 text-xs text-[#F4EFE3]"
+              >
+                {customFormError}
+              </p>
+            )}
+
+            {/* Quick App Subscription Presets */}
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+              {SUBSCRIPTION_BRIDGE_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handleAddPresetBridge(preset)}
+                  className="flex flex-col justify-between border border-[var(--rule)] bg-[#070C18] p-2.5 text-left transition-colors hover:border-[#C9A962]"
+                >
+                  <div>
+                    <div className="font-mono-tabular text-[10px] text-[#C9A962]">
+                      {preset.subscriptionTierLabel}
+                    </div>
+                    <div className="mt-1 text-xs font-semibold text-[#F4EFE3]">
+                      + {preset.label}
+                    </div>
+                  </div>
+                  <div className="mt-2 font-mono-tabular text-[10px] text-[#7BA098]">
+                    {preset.connectionMode === 'APP_SUBSCRIPTION_CLI'
+                      ? `CLI: ${preset.cliBinaryName}`
+                      : preset.connectionMode === 'APP_LOOPBACK_BRIDGE'
+                        ? preset.loopbackEndpointUrl
+                        : 'OAuth PKCE Account'}
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            {/* Custom Frontier Model & Subscription Bridge Form */}
+            <form
+              onSubmit={handleCreateCustomProfile}
+              className="grid gap-3 border-t border-[var(--rule)] pt-3 sm:grid-cols-2 lg:grid-cols-6"
+            >
+              <label className="block space-y-1">
+                <span className="text-[11px] text-[#9A927B]">Display Label</span>
+                <input
+                  type="text"
+                  value={customLabel}
+                  onChange={(e) => setCustomLabel(e.target.value)}
+                  placeholder="Claude Opus 4.5 (Max Sub)"
+                  className="w-full border border-[var(--rule)] bg-[#070C18] px-2.5 py-1.5 text-xs text-[#F4EFE3]"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] text-[#9A927B]">Runtime Model Tag</span>
+                <input
+                  type="text"
+                  value={customTag}
+                  onChange={(e) => setCustomTag(e.target.value)}
+                  placeholder="claude-opus-4-5"
+                  className="font-mono-tabular w-full border border-[var(--rule)] bg-[#070C18] px-2.5 py-1.5 text-xs text-[#F4EFE3]"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] text-[#9A927B]">Connection Mode</span>
+                <select
+                  value={customMode}
+                  onChange={(e) => {
+                    const nextMode = e.target.value as ModelConnectionMode;
+                    setCustomMode(nextMode);
+                    if (nextMode === 'APP_LOOPBACK_BRIDGE') setCustomEcosystem('copilot-pro');
+                    if (nextMode === 'OAUTH_ACCOUNT') {
+                      setCustomEcosystem('openrouter-oauth');
+                      setCustomProvider('openrouter');
+                    }
+                  }}
+                  className="w-full border border-[var(--rule)] bg-[#070C18] px-2.5 py-1.5 text-xs text-[#F4EFE3]"
+                >
+                  <option value="APP_SUBSCRIPTION_CLI">App Subscription CLI</option>
+                  <option value="APP_LOOPBACK_BRIDGE">Loopback Bridge (127.0.0.1)</option>
+                  <option value="OAUTH_ACCOUNT">OpenRouter OAuth Account</option>
+                  <option value="SERVER_ENV_API">Server Env Secret</option>
+                </select>
+              </label>
+
+              {customMode === 'APP_SUBSCRIPTION_CLI' ? (
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-[#9A927B]">Signed-In App CLI</span>
+                  <select
+                    value={customCliBinary}
+                    onChange={(e) => {
+                      const bin = e.target.value as SubscriptionCliBinary;
+                      setCustomCliBinary(bin);
+                      setCustomProvider(
+                        bin === 'claude' ? 'anthropic' : bin === 'gemini' ? 'gemini' : 'openai'
+                      );
+                      setCustomEcosystem(
+                        bin === 'claude'
+                          ? 'claude-pro'
+                          : bin === 'gemini'
+                            ? 'google-ai-pro'
+                            : 'chatgpt-plus'
+                      );
+                    }}
+                    className="w-full border border-[var(--rule)] bg-[#070C18] px-2.5 py-1.5 text-xs text-[#F4EFE3]"
+                  >
+                    <option value="claude">claude (Claude Pro / Max)</option>
+                    <option value="codex">codex (ChatGPT Plus / Pro)</option>
+                    <option value="gemini">gemini (Google AI Pro)</option>
+                  </select>
+                </label>
+              ) : customMode === 'APP_LOOPBACK_BRIDGE' ? (
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-[#9A927B]">Loopback Proxy URL</span>
+                  <input
+                    type="text"
+                    value={customLoopbackUrl}
+                    onChange={(e) => setCustomLoopbackUrl(e.target.value)}
+                    placeholder="http://127.0.0.1:4141/v1"
+                    className="font-mono-tabular w-full border border-[var(--rule)] bg-[#070C18] px-2.5 py-1.5 text-xs text-[#F4EFE3]"
+                  />
+                </label>
+              ) : (
+                <label className="block space-y-1">
+                  <span className="text-[11px] text-[#9A927B]">Provider Ecosystem</span>
+                  <select
+                    value={customProvider}
+                    onChange={(e) => setCustomProvider(e.target.value as ModelProviderId)}
+                    className="w-full border border-[var(--rule)] bg-[#070C18] px-2.5 py-1.5 text-xs text-[#F4EFE3]"
+                  >
+                    <option value="openrouter">OpenRouter (OAuth / Env)</option>
+                    <option value="gemini">Google Gemini (Env)</option>
+                    <option value="openai">OpenAI (Env)</option>
+                    <option value="anthropic">Anthropic (Env)</option>
+                  </select>
+                </label>
+              )}
+
+              <label className="block space-y-1">
+                <span className="text-[11px] text-[#9A927B]">Daily Quota Cap</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={2000}
+                  value={customDailyCap}
+                  onChange={(e) => setCustomDailyCap(e.target.value)}
+                  className="font-mono-tabular w-full border border-[var(--rule)] bg-[#070C18] px-2.5 py-1.5 text-xs text-[#F4EFE3]"
+                />
+              </label>
+
+              <div className="flex items-end">
+                <button
+                  type="submit"
+                  className="w-full border border-[#AD914F] bg-[#C9A962] px-3 py-1.5 text-xs font-semibold text-[#020408] hover:bg-[#F4EFE3]"
+                >
+                  Save Frontier Route
+                </button>
+              </div>
+            </form>
+
+            <div className="font-mono-tabular text-[10px] text-[#9A927B] border-t border-[var(--rule)] pt-2">
+              OpenRouter OAuth Redirect URIs: https://ais-dev-vlttq56tv2lkdo5crjf3ae-94897092930.europe-west2.run.app/api/oauth/openrouter/callback · https://ais-pre-vlttq56tv2lkdo5crjf3ae-94897092930.europe-west2.run.app/api/oauth/openrouter/callback
+            </div>
+          </div>
+        )}
+
         <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-          {SOVEREIGN_MODEL_CATALOG.map((profile) => {
+          {allModels.map((profile) => {
             const active = profile.id === selectedModel.id;
-            const status = isProviderReady(profile.id);
+            const status = isProviderReady(profile);
+            const quota = evaluateSubscriptionQuota({
+              model: profile,
+              usageMap: subscriptionUsage,
+            });
+            const badgeTag =
+              profile.connectionMode === 'APP_SUBSCRIPTION_CLI'
+                ? 'SUBSCRIPTION CLI'
+                : profile.connectionMode === 'APP_LOOPBACK_BRIDGE'
+                  ? 'LOOPBACK BRIDGE'
+                  : profile.connectionMode === 'OAUTH_ACCOUNT'
+                    ? 'OAUTH ACCOUNT'
+                    : profile.locality === 'LOCAL_EDGE'
+                      ? 'LOCAL EDGE'
+                      : profile.locality === 'FRONTIER_API'
+                        ? 'FRONTIER API'
+                        : 'COLD GATE';
             return (
-              <button
+              <div
                 key={profile.id}
-                type="button"
+                role="button"
+                tabIndex={0}
                 onClick={() => {
                   onSelectModelId(profile.id);
                   setSynthError(null);
                 }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectModelId(profile.id);
+                    setSynthError(null);
+                  }
+                }}
                 aria-pressed={active}
-                className={`flex flex-col justify-between border p-3 text-left transition-colors ${
+                className={`flex cursor-pointer flex-col justify-between border p-3 text-left transition-colors ${
                   active
                     ? 'border-[#C9A962] bg-[#0F1626]'
                     : 'border-[var(--rule)] bg-[#020408] hover:border-[#AD914F]'
@@ -548,16 +970,25 @@ export const DemaOnboardingView: React.FC<DemaOnboardingViewProps> = ({
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 font-mono-tabular text-[11px]">
-                    <span className="text-[#AD914F]">
-                      {profile.locality === 'LOCAL_EDGE'
-                        ? 'LOCAL EDGE'
-                        : profile.locality === 'FRONTIER_API'
-                          ? 'FRONTIER API'
-                          : 'COLD GATE'}
-                    </span>
-                    <span className={status.ready ? 'text-[#7BA098]' : 'text-[#D4A574]'}>
-                      {status.label}
-                    </span>
+                    <span className="text-[#AD914F]">{badgeTag}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className={status.ready ? 'text-[#7BA098]' : 'text-[#D4A574]'}>
+                        {status.label}
+                      </span>
+                      {profile.isCustom && (
+                        <button
+                          type="button"
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            onDeleteCustomModel(profile.id);
+                          }}
+                          aria-label={`Remove ${profile.label}`}
+                          className="text-[#9A927B] hover:text-[#C38787]"
+                        >
+                          <Trash2 className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <p className="mt-1 text-xs font-semibold text-[#F4EFE3]">
                     {profile.label}
@@ -565,13 +996,14 @@ export const DemaOnboardingView: React.FC<DemaOnboardingViewProps> = ({
                 </div>
                 <p className="font-mono-tabular mt-2 text-[11px] text-[#9A927B]">
                   {profile.activeParamsSummary} · {profile.quantization}
+                  {quota.cap !== null ? ` · ${quota.usedToday}/${quota.cap} today` : ''}
                 </p>
-              </button>
+              </div>
             );
           })}
         </div>
 
-        {/* Live RTX 4090 VRAM + 128 GB DDR5 Fit Advisory */}
+        {/* Live RTX 4090 VRAM + 128 GB DDR5 Fit Advisory + Live OS Host Telemetry */}
         <div className="flex flex-col justify-between gap-3 border border-[var(--rule)] bg-[#020408] p-3.5 md:flex-row md:items-center">
           <div className="space-y-1 text-xs">
             <div className="flex flex-wrap items-center gap-2 font-mono-tabular">
@@ -593,6 +1025,16 @@ export const DemaOnboardingView: React.FC<DemaOnboardingViewProps> = ({
               )}
             </div>
             <p className="text-[11px] text-[#C8BFA7]">{deploymentFit.advisory}</p>
+            {providerStatus?.hostTelemetry && (
+              <p className="font-mono-tabular text-[11px] text-[#7BA098]">
+                Live Host Probe: {providerStatus.hostTelemetry.cpuCores} cores ·{' '}
+                {providerStatus.hostTelemetry.freeRamGb.toFixed(1)}/
+                {providerStatus.hostTelemetry.totalRamGb.toFixed(1)} GB RAM free ·{' '}
+                {providerStatus.hostTelemetry.gpuName
+                  ? `${providerStatus.hostTelemetry.gpuName} (${providerStatus.hostTelemetry.gpuVramUsedGb?.toFixed(1) ?? '?'} / ${providerStatus.hostTelemetry.gpuVramTotalGb?.toFixed(1) ?? '?'} GB${typeof providerStatus.hostTelemetry.gpuTempCelsius === 'number' ? `, ${providerStatus.hostTelemetry.gpuTempCelsius}°C` : ''})`
+                  : `${providerStatus.hostTelemetry.cpuModel} (${providerStatus.hostTelemetry.source})`}
+              </p>
+            )}
           </div>
           <code className="font-mono-tabular max-w-md truncate border border-[var(--rule)] bg-[#070C18] px-3 py-1.5 text-[11px] text-[#AD914F]">
             {selectedModel.pullCommand}
@@ -1310,6 +1752,8 @@ export const DemaOnboardingView: React.FC<DemaOnboardingViewProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2 font-mono-tabular text-[11px] text-[#9A927B]">
                     <span>
                       Epistemic: {turn.epistemicState} · Verdict: {turn.verdict} · Citations: {turn.citations.length}
+                      {turn.piLoopPasses && turn.piLoopPasses > 1 ? ` · Pi-Loop ${turn.piLoopPasses}x` : ''}
+                      {typeof turn.latencyMs === 'number' ? ` · ${turn.latencyMs}ms` : ''}
                     </span>
                     <div className="flex items-center gap-3">
                       {turn.stagedOutboxId && (

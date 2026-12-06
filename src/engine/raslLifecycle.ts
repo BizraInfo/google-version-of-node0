@@ -1,4 +1,4 @@
-import { HIDDEN_GOLDEN_GEMS } from '../data/node0SeedData';
+import { HIDDEN_GOLDEN_GEMS } from '../data/node0SeedData.ts';
 import type {
   AccmWorldModel,
   AskCitation,
@@ -14,10 +14,10 @@ import type {
   RaslGateCheck,
   ReceiptEntry,
   SeasonMigrationResult,
-} from '../types/bizra';
-import { NODE0_HYPERGRAPH_EDGES } from './autopoieticKernel';
-import { computeDeterministicHash } from './fateGate';
-import { HARU_4B_VOICE_SPEC, LIVE_NODE0_RUNTIME, TITAN_18_HX_SPEC } from './hostSubstrate';
+} from '../types/bizra.ts';
+import { NODE0_HYPERGRAPH_EDGES } from './autopoieticKernel.ts';
+import { computeDeterministicHash } from './fateGate.ts';
+import { HARU_4B_VOICE_SPEC, LIVE_NODE0_RUNTIME, TITAN_18_HX_SPEC } from './hostSubstrate.ts';
 
 export const THERMAL_HARD_ABORT_CELSIUS = 90;
 

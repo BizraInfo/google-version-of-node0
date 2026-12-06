@@ -2,7 +2,7 @@ import type {
   AccmWorldModel,
   EpistemicState,
   ReceiptEntry,
-} from '../types/bizra';
+} from '../types/bizra.ts';
 
 export interface EpistemicPulsePoint {
   step: string;

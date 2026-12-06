@@ -112,7 +112,10 @@ export const InstallView: React.FC<InstallViewProps> = ({ onNavigate }) => {
     try {
       const res = await fetch('/api/install/verify-host', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'bizra-node0-client',
+        },
         body: JSON.stringify(payload),
       });
       if (res.ok) {

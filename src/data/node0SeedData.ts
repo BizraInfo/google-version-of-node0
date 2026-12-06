@@ -5,8 +5,8 @@ import type {
   NodeTask,
   PatAgentSheet,
   ReceiptEntry,
-} from '../types/bizra';
-import { GENESIS_ZERO_SHA256, computeDeterministicHash } from '../engine/fateGate';
+} from '../types/bizra.ts';
+import { GENESIS_ZERO_SHA256, computeDeterministicHash } from '../engine/fateGate.ts';
 
 /**
  * Canonical PAT-7 Persistent Private Cognitive Council (Master Reference v1.0 §8, p.9).

@@ -5,14 +5,14 @@ import type {
   NodeTask,
   OnboardingState,
   ReceiptEntry,
-} from '../types/bizra';
+} from '../types/bizra.ts';
 import {
   extractMinimumProvableSpearpoint,
   inferHhmmState,
   invokeAutopoieticKernel,
   runDiffusionGotSnr,
   StateHashTable,
-} from './autopoieticKernel';
+} from './autopoieticKernel.ts';
 import {
   buildCanonicalEnvelope,
   createRootCapabilityLease,
@@ -22,25 +22,25 @@ import {
   verifyLeaseChain,
   type CapabilityLease,
   type CanonicalSignatureAlg,
-} from './canonicalCodec';
-import { buildEpistemicPulseSeries } from './epistemicPulse';
-import { evaluateFateGate, GENESIS_ZERO_SHA256 } from './fateGate';
+} from './canonicalCodec.ts';
+import { buildEpistemicPulseSeries } from './epistemicPulse.ts';
+import { evaluateFateGate, GENESIS_ZERO_SHA256 } from './fateGate.ts';
 import {
   CANDIDATE_RELEASE,
   evaluateHostPreflight,
   generateInstallerScript,
-} from './installManifest';
+} from './installManifest.ts';
 import {
   generateRsiOptimizationReport,
   selectNextOptimalTaskId,
-} from './loopOrchestrator';
-import { DEFAULT_BONDED_PERSONA } from './demaLifecycle';
+} from './loopOrchestrator.ts';
+import { DEFAULT_BONDED_PERSONA } from './demaLifecycle.ts';
 import {
   decomposeAndSynthesizeCompoundAsk,
   evaluateMicroPermitSequence,
   evaluateThermalGuard,
   migrateSeasonKnowledgeAcrossUpgrade,
-} from './raslLifecycle';
+} from './raslLifecycle.ts';
 
 export type AuditLensId =
   | 'security'

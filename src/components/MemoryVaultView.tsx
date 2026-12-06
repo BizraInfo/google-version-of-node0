@@ -71,11 +71,16 @@ export const MemoryVaultView: React.FC<MemoryVaultViewProps> = ({
     let added = 0;
     for (const file of Array.from(files).slice(0, 8)) {
       try {
-        const text = await file.text();
+        const isPdf =
+          file.name.toLowerCase().endsWith('.pdf') ||
+          file.type.toLowerCase().includes('pdf');
+        const text = isPdf
+          ? new TextDecoder('latin1').decode(await file.arrayBuffer())
+          : await file.text();
         const doc = ingestUserDocument({
           filename: file.name,
           content: text,
-          mimeType: file.type || 'text/plain',
+          mimeType: file.type || (isPdf ? 'application/pdf' : 'text/plain'),
           timestamp: new Date().toISOString(),
         });
         onAddDocument(doc);
@@ -241,8 +246,8 @@ export const MemoryVaultView: React.FC<MemoryVaultViewProps> = ({
               ref={fileInputRef}
               type="file"
               multiple
-              accept=".txt,.md,.markdown,.json,.csv,.log,.ts,.py,.rs"
-              aria-label="Upload text or markdown documents to Node0 Vault"
+              accept=".txt,.md,.markdown,.json,.csv,.tsv,.pdf,.log,.ts,.py,.rs"
+              aria-label="Upload text, CSV, PDF, or markdown documents to Node0 Vault"
               onChange={(e) => {
                 void processFileList(e.target.files);
                 e.target.value = '';
@@ -250,10 +255,10 @@ export const MemoryVaultView: React.FC<MemoryVaultViewProps> = ({
               className="hidden"
             />
             <p className="text-xs font-medium text-[#F4EFE3]">
-              Drag &amp; drop <span className="font-mono-tabular text-[#C9A962]">.md · .txt · .json · .csv · .log</span> files here
+              Drag &amp; drop <span className="font-mono-tabular text-[#C9A962]">.md · .pdf · .csv · .json · .txt · .log</span> files here
             </p>
             <p className="mt-1 text-[11px] text-[#9A927B]">
-              Files are hashed locally, indexed into line-numbered chunks, and kept in Node0 custody.
+              Files are parsed (tables/PDF streams normalized), hashed locally, indexed into line-numbered chunks, and kept in Node0 custody.
             </p>
             <button
               type="button"
@@ -462,6 +467,11 @@ export const MemoryVaultView: React.FC<MemoryVaultViewProps> = ({
                       <span className="font-mono-tabular text-[#9A927B]">Reversibility: </span>
                       {action.reversibilityNote}
                     </div>
+                    {action.executionMode === 'DISK_SANDBOX' && action.diskRealizedPath && (
+                      <div className="font-mono-tabular text-[#7BA098]">
+                        Disk Sandbox File: {action.diskRealizedPath} ({action.diskBytes ?? 0} B · {action.diskSha256?.slice(0, 18) ?? ''}...)
+                      </div>
+                    )}
                     {action.receiptHash && (
                       <div className="font-mono-tabular text-[#7BA098]">
                         Execute WAL Receipt: {action.receiptHash.slice(0, 26)}...
@@ -469,7 +479,7 @@ export const MemoryVaultView: React.FC<MemoryVaultViewProps> = ({
                     )}
                     {action.rollbackReceiptHash && (
                       <div className="font-mono-tabular text-[#C38787]">
-                        Rollback WAL Receipt: {action.rollbackReceiptHash.slice(0, 26)}...
+                        Rollback WAL Receipt: {action.rollbackReceiptHash.slice(0, 26)}... (disk artifact reverted)
                       </div>
                     )}
                   </div>

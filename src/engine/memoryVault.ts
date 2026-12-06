@@ -8,11 +8,11 @@ import type {
   ReceiptEntry,
   VaultChunk,
   VaultDocument,
-} from '../types/bizra';
-import { sha256Digest, sha256HexRaw } from './canonicalCodec';
-import { computeDeterministicHash, GENESIS_ZERO_SHA256 } from './fateGate';
-import { findModelProfile } from './modelRouter';
-import { decomposeAndSynthesizeCompoundAsk } from './raslLifecycle';
+} from '../types/bizra.ts';
+import { sha256Digest, sha256HexRaw } from './canonicalCodec.ts';
+import { computeDeterministicHash, GENESIS_ZERO_SHA256 } from './fateGate.ts';
+import { findModelProfile } from './modelRouter.ts';
+import { decomposeAndSynthesizeCompoundAsk } from './raslLifecycle.ts';
 
 const MAX_VAULT_CONTENT_CHARS = 120_000;
 
@@ -29,6 +29,94 @@ export function sanitizeVaultFilename(rawName: string): string {
     .replace(/[/\\:*?"<>|]+/g, '_')
     .replace(/\s+/g, '-');
   return cleaned.length > 0 ? cleaned.slice(0, 96) : 'untitled-note.md';
+}
+
+function normalizeDelimitedTable(rawText: string, delimiter: ',' | '\t'): string {
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+  if (lines.length <= 1) return rawText;
+
+  const splitRow = (row: string): string[] => {
+    if (delimiter === '\t') return row.split('\t').map((cell) => cell.trim());
+    const cells: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    for (let i = 0; i < row.length; i++) {
+      const ch = row[i];
+      if (ch === '"') {
+        inQuotes = !inQuotes;
+      } else if (ch === ',' && !inQuotes) {
+        cells.push(current.trim());
+        current = '';
+      } else {
+        current += ch;
+      }
+    }
+    cells.push(current.trim());
+    return cells;
+  };
+
+  const headers = splitRow(lines[0]);
+  const formattedRows = lines.slice(1, 400).map((line, idx) => {
+    const cols = splitRow(line);
+    const pairs = cols
+      .map((val, colIdx) => `${headers[colIdx] || `col_${colIdx + 1}`}=${val}`)
+      .filter((p) => !p.endsWith('='));
+    return `Row ${idx + 1}: ${pairs.join(' | ')}`;
+  });
+
+  return [`# Structured Table (${headers.join(', ')})`, ...formattedRows].join('\n');
+}
+
+export function extractPdfLiteralText(rawLatin1: string): string {
+  const literalRegex = /\(([^()\\]*(?:\\.[^()\\]*)*)\)/g;
+  const segments: string[] = [];
+  let match: RegExpExecArray | null = null;
+  while ((match = literalRegex.exec(rawLatin1)) !== null) {
+    const unescaped = match[1]
+      .replace(/\\n/g, '\n')
+      .replace(/\\r/g, ' ')
+      .replace(/\\t/g, ' ')
+      .replace(/\\([()\\])/g, '$1')
+      .replace(/[^\x20-\x7E\n\u0600-\u06FF]/g, '')
+      .trim();
+    if (unescaped.length >= 3 && /[A-Za-z\u0600-\u06FF0-9]/.test(unescaped)) {
+      segments.push(unescaped);
+    }
+    if (segments.length >= 1200) break;
+  }
+
+  if (segments.length >= 3) {
+    return segments.join('\n');
+  }
+
+  return 'UNKNOWN / PDF_COMPRESSED_STREAM: Binary or compressed PDF streams detected; export plain .txt/.md or copy text excerpt for deterministic line citations.';
+}
+
+export function prepareVaultContent(params: {
+  filename: string;
+  mimeType?: string;
+  rawText: string;
+}): string {
+  const lowerName = params.filename.toLowerCase();
+  const mime = (params.mimeType ?? '').toLowerCase();
+
+  if (lowerName.endsWith('.csv') || mime.includes('text/csv')) {
+    return normalizeDelimitedTable(params.rawText, ',');
+  }
+  if (lowerName.endsWith('.tsv') || mime.includes('tab-separated-values')) {
+    return normalizeDelimitedTable(params.rawText, '\t');
+  }
+  if (
+    lowerName.endsWith('.pdf') ||
+    mime.includes('application/pdf') ||
+    params.rawText.startsWith('%PDF-')
+  ) {
+    return extractPdfLiteralText(params.rawText);
+  }
+  return params.rawText;
 }
 
 export function tokenizeVaultText(text: string): string[] {
@@ -78,10 +166,15 @@ export function ingestUserDocument(params: {
   timestamp: string;
 }): VaultDocument {
   const filename = sanitizeVaultFilename(params.filename);
+  const prepared = prepareVaultContent({
+    filename,
+    mimeType: params.mimeType,
+    rawText: params.content,
+  });
   const clippedContent =
-    params.content.length > MAX_VAULT_CONTENT_CHARS
-      ? params.content.slice(0, MAX_VAULT_CONTENT_CHARS)
-      : params.content;
+    prepared.length > MAX_VAULT_CONTENT_CHARS
+      ? prepared.slice(0, MAX_VAULT_CONTENT_CHARS)
+      : prepared;
   const contentHash = sha256Digest(clippedContent);
   const docId = `vault-${sha256HexRaw(`${filename}|${contentHash}`).slice(0, 10)}`;
   const lineCount = clippedContent.length === 0 ? 0 : clippedContent.split(/\r?\n/).length;
@@ -122,39 +215,58 @@ export function searchVaultChunks(
   const queryTokens = tokenizeVaultText(query);
   if (queryTokens.length === 0 || docs.length === 0) return [];
 
+  const normalizedPhrase = query.toLowerCase().trim();
+  const allChunks: VaultChunk[] = [];
+  for (const doc of docs) {
+    allChunks.push(...chunkVaultDocument(doc));
+  }
+  if (allChunks.length === 0) return [];
+
+  const docFreq = new Map<string, number>();
+  for (const qTok of queryTokens) {
+    let df = 0;
+    for (const ch of allChunks) {
+      if (ch.tokens.includes(qTok) || ch.text.toLowerCase().includes(qTok)) df += 1;
+    }
+    docFreq.set(qTok, df);
+  }
+
   const results: ScoredVaultChunk[] = [];
 
-  for (const doc of docs) {
-    const chunks = chunkVaultDocument(doc);
-    for (const chunk of chunks) {
-      const tokenSet = new Set(chunk.tokens);
-      const lowerText = chunk.text.toLowerCase();
-      const matchedTerms: string[] = [];
-      let rawScore = 0;
+  for (const chunk of allChunks) {
+    const tokenSet = new Set(chunk.tokens);
+    const lowerText = chunk.text.toLowerCase();
+    const matchedTerms: string[] = [];
+    let rawScore = 0;
 
-      for (const qTok of queryTokens) {
-        if (tokenSet.has(qTok)) {
-          matchedTerms.push(qTok);
-          rawScore += 2.0;
-        } else if (lowerText.includes(qTok)) {
-          matchedTerms.push(qTok);
-          rawScore += 1.0;
-        }
+    for (const qTok of queryTokens) {
+      const idf = Math.log(1 + allChunks.length / (1 + (docFreq.get(qTok) ?? 0)));
+      const termBoost = 0.8 + Math.min(1.5, idf);
+      if (tokenSet.has(qTok)) {
+        matchedTerms.push(qTok);
+        rawScore += 2.0 * termBoost;
+      } else if (lowerText.includes(qTok)) {
+        matchedTerms.push(qTok);
+        rawScore += 1.0 * termBoost;
       }
+    }
 
-      if (doc.filename.toLowerCase().includes(queryTokens[0])) {
-        rawScore += 0.5;
-      }
+    if (normalizedPhrase.length >= 6 && lowerText.includes(normalizedPhrase)) {
+      rawScore += 2.4;
+    }
 
-      if (rawScore > 0) {
-        const coverage = matchedTerms.length / queryTokens.length;
-        const score = Number((coverage * 0.7 + Math.min(1, rawScore / 6) * 0.3).toFixed(3));
-        results.push({
-          ...chunk,
-          score,
-          matchedTerms: [...new Set(matchedTerms)],
-        });
-      }
+    if (chunk.filename.toLowerCase().includes(queryTokens[0])) {
+      rawScore += 0.6;
+    }
+
+    if (rawScore > 0) {
+      const coverage = matchedTerms.length / queryTokens.length;
+      const score = Number((coverage * 0.62 + Math.min(1, rawScore / 7.5) * 0.38).toFixed(3));
+      results.push({
+        ...chunk,
+        score,
+        matchedTerms: [...new Set(matchedTerms)],
+      });
     }
   }
 
@@ -199,7 +311,12 @@ export function createStagedOutboxAction(params: {
 export function authorizeOutboxAction(
   action: OutboxAction,
   receipts: ReceiptEntry[],
-  timestamp: string
+  timestamp: string,
+  diskProof?: {
+    realizedPath?: string;
+    diskSha256?: string;
+    diskBytes?: number;
+  }
 ): {
   updatedAction: OutboxAction;
   newReceipt: ReceiptEntry | null;
@@ -211,9 +328,13 @@ export function authorizeOutboxAction(
   const seq = receipts.length + 1;
   const prevHash =
     receipts.length > 0 ? receipts[0].receiptHash : GENESIS_ZERO_SHA256;
-  const receiptHash = computeDeterministicHash(
-    `${seq}|${action.id}|ACT|PERMIT|${prevHash}|${action.artifactHash}`
-  );
+  const digestSeed = diskProof?.diskSha256
+    ? `${seq}|${action.id}|ACT|PERMIT|${prevHash}|${diskProof.diskSha256}`
+    : `${seq}|${action.id}|ACT|PERMIT|${prevHash}|${action.artifactHash}`;
+  const receiptHash = computeDeterministicHash(digestSeed);
+  const executionMode: OutboxAction['executionMode'] = diskProof?.realizedPath
+    ? 'DISK_SANDBOX'
+    : 'WAL_ONLY';
 
   const newReceipt: ReceiptEntry = {
     id: `rcpt-${String(seq).padStart(4, '0')}`,
@@ -231,7 +352,9 @@ export function authorizeOutboxAction(
     privacyClass: 'LOCAL_PROOF',
     evidenceLocality: 'LOCAL',
     blockFamily: 'OUTBOX_EXECUTE',
-    summary: `Steward authorized staged artifact "${action.title}" -> ${action.targetPath} (${action.artifactHash.slice(0, 19)}...).`,
+    summary: diskProof?.realizedPath
+      ? `Steward authorized disk sandbox write "${action.title}" -> ${diskProof.realizedPath} (${diskProof.diskSha256?.slice(0, 19) ?? ''}...).`
+      : `Steward authorized staged artifact "${action.title}" -> ${action.targetPath} (${action.artifactHash.slice(0, 19)}...).`,
   };
 
   return {
@@ -240,6 +363,10 @@ export function authorizeOutboxAction(
       status: 'EXECUTED',
       updatedAt: timestamp,
       receiptHash,
+      executionMode,
+      diskRealizedPath: diskProof?.realizedPath ?? action.diskRealizedPath,
+      diskSha256: diskProof?.diskSha256 ?? action.diskSha256,
+      diskBytes: diskProof?.diskBytes ?? action.diskBytes,
     },
     newReceipt,
   };
@@ -280,7 +407,7 @@ export function rollbackOutboxAction(
     privacyClass: 'LOCAL_PROOF',
     evidenceLocality: 'LOCAL',
     blockFamily: 'OUTBOX_ROLLBACK',
-    summary: `Steward rolled back "${action.title}" (${action.targetPath}) under Rule 04; prior state restored cleanly.`,
+    summary: `Steward rolled back "${action.title}" (${action.diskRealizedPath || action.targetPath}) under Rule 04; prior workspace state restored cleanly.`,
   };
 
   return {
@@ -302,15 +429,18 @@ export function synthesizeGroundedMissionWithVault(params: {
   receipts: ReceiptEntry[];
   providerId?: ModelProviderId;
   modelId?: string;
+  customProfile?: import('../types/bizra.ts').ModelProfileSpec;
   remoteAnswerText?: string | null;
   piLoopPasses?: number;
+  latencyMs?: number;
   timestamp: string;
 }): {
   turn: AskTurn;
   vaultMatches: ScoredVaultChunk[];
   stagedAction: OutboxAction;
 } {
-  const modelProfile = findModelProfile(params.modelId ?? 'cold-extractive');
+  const modelProfile =
+    params.customProfile ?? findModelProfile(params.modelId ?? 'cold-extractive');
   const providerId = params.providerId ?? modelProfile.providerId;
   const vaultMatches = searchVaultChunks(params.docs, params.query, 4);
   const baseTurn = decomposeAndSynthesizeCompoundAsk({
@@ -349,7 +479,7 @@ export function synthesizeGroundedMissionWithVault(params: {
     params.piLoopPasses && params.piLoopPasses > 1
       ? ` · Pi-Loop ${params.piLoopPasses}x Passes`
       : ''
-  } · Cold Constitution: executedEffect=false]`;
+  }${typeof params.latencyMs === 'number' ? ` · ${params.latencyMs}ms` : ''} · Cold Constitution: executedEffect=false]`;
 
   const combinedAnswer = hasRemoteExplanation
     ? `${provenanceLine}\n\n${params.remoteAnswerText!.trim()}${vaultSection}`
@@ -385,8 +515,8 @@ export function synthesizeGroundedMissionWithVault(params: {
         : params.query.trim() || 'Grounded Node0 Brief',
     kind: 'ACTION_BRIEF',
     targetPath: `outbox/mission-brief-${slug}.md`,
-    blastRadius: 'Single local workspace file (0 external network calls)',
-    reversibilityNote: '1-click Undo marks brief ROLLED_BACK and writes Rule-04 reversal receipt.',
+    blastRadius: 'Confined sandbox file inside workspace/outbox (0 external network calls)',
+    reversibilityNote: '1-click Undo restores or removes the written file from disk and seals Rule-04 receipt.',
     artifactContent,
     sourceAskId: baseTurn.id,
     timestamp: params.timestamp,
@@ -403,6 +533,7 @@ export function synthesizeGroundedMissionWithVault(params: {
     providerId,
     modelId: modelProfile.id,
     piLoopPasses: params.piLoopPasses ?? 1,
+    latencyMs: params.latencyMs,
     stagedOutboxId: stagedAction.id,
   };
 

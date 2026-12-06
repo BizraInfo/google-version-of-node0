@@ -4,8 +4,8 @@ import type {
   FateEvaluationInput,
   FateEvaluationResult,
   ReflexRule,
-} from '../types/bizra';
-import { sha256Digest } from './canonicalCodec';
+} from '../types/bizra.ts';
+import { sha256Digest } from './canonicalCodec.ts';
 
 export const IHSAN_DESIGN_FLOOR = 0.95;
 export const GINI_DESIGN_CAP = 0.35;

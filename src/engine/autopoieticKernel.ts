@@ -11,9 +11,9 @@ import type {
   LoopStation,
   NodeTask,
   SpearpointDistillation,
-} from '../types/bizra';
-import { computeDeterministicHash, evaluateFateGate } from './fateGate';
-import { LIVE_NODE0_RUNTIME } from './hostSubstrate';
+} from '../types/bizra.ts';
+import { computeDeterministicHash, evaluateFateGate } from './fateGate.ts';
+import { LIVE_NODE0_RUNTIME } from './hostSubstrate.ts';
 
 export const SNR_S3_VETO_FLOOR = 0.85;
 export const ACCM_QUORUM_REQUIRED = 3;

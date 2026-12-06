@@ -2,7 +2,7 @@ import {
   INITIAL_GATE_INPUT,
   INITIAL_NODE0_TASKS,
   INITIAL_RECEIPTS,
-} from '../data/node0SeedData';
+} from '../data/node0SeedData.ts';
 import type {
   AccmWorldModel,
   AskTurn,
@@ -13,23 +13,23 @@ import type {
   PersonaTemperament,
   ReceiptEntry,
   VoiceBindingMode,
-} from '../types/bizra';
-import type { PrivacyClass } from './canonicalCodec';
-import { computeDeterministicHash, GENESIS_ZERO_SHA256 } from './fateGate';
+} from '../types/bizra.ts';
+import type { PrivacyClass } from './canonicalCodec.ts';
+import { computeDeterministicHash, GENESIS_ZERO_SHA256 } from './fateGate.ts';
 import {
   buildGenesisRootEnvelope,
   GALAXY_ZFOLD6_COMPANION,
-} from './genesisCanon';
-import { LIVE_NODE0_RUNTIME, TITAN_18_HX_SPEC } from './hostSubstrate';
-import { createInitialLoopState } from './loopOrchestrator';
+} from './genesisCanon.ts';
+import { LIVE_NODE0_RUNTIME, TITAN_18_HX_SPEC } from './hostSubstrate.ts';
+import { createInitialLoopState } from './loopOrchestrator.ts';
 import {
   createStagedOutboxAction,
   ingestUserDocument,
-} from './memoryVault';
+} from './memoryVault.ts';
 import {
   decomposeAndSynthesizeCompoundAsk,
   migrateSeasonKnowledgeAcrossUpgrade,
-} from './raslLifecycle';
+} from './raslLifecycle.ts';
 
 export const DEFAULT_BONDED_PERSONA: BondedPersona = {
   id: 'dema-node0-bond-01',

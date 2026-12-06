@@ -11,10 +11,10 @@ import type {
   RsiOptimizationRecommendation,
   RsiRecommendationPriority,
   RsiSequenceSlot,
-} from '../types/bizra';
-import { computeDeterministicHash, evaluateFateGate, GENESIS_ZERO_SHA256 } from './fateGate';
-import { buildVerifiedRewardEpisode } from './genesisCanon';
-import { evaluateFiveRailConsistency } from './raslLifecycle';
+} from '../types/bizra.ts';
+import { computeDeterministicHash, evaluateFateGate, GENESIS_ZERO_SHA256 } from './fateGate.ts';
+import { buildVerifiedRewardEpisode } from './genesisCanon.ts';
+import { evaluateFiveRailConsistency } from './raslLifecycle.ts';
 
 export const LOOP_STATIONS: {
   station: LoopStation;

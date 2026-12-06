@@ -20,13 +20,17 @@ import {
   SOVEREIGN_MODEL_CATALOG,
   buildModelfileSnippet,
   evaluateModelDeploymentFit,
+  evaluateSubscriptionQuota,
 } from '../engine/modelRouter';
 import type {
   BondedPersona,
   FateEvaluationInput,
+  ModelProfileSpec,
   NodeTask,
   OutboxAction,
+  ProviderStatusSnapshot,
   ReceiptEntry,
+  SubscriptionUsageRecord,
 } from '../types/bizra';
 import type { AppView } from './TopBar';
 
@@ -39,11 +43,15 @@ interface LandingWizardProps {
   receipts: ReceiptEntry[];
   gateInput: FateEvaluationInput;
   selectedModelId: string;
+  customModels?: ModelProfileSpec[];
+  subscriptionUsage?: Record<string, SubscriptionUsageRecord>;
   outboxActions: OutboxAction[];
   requestedPresetId?: SovereignWizardPreset['id'] | null;
   sectionRef?: React.RefObject<HTMLElement | null>;
   onSelectModelId: (modelId: string) => void;
-  onCommitWizardLaunch: (result: ThirtySecondWizardLaunchResult) => void;
+  onCommitWizardLaunch: (
+    result: ThirtySecondWizardLaunchResult & { usageRecord?: SubscriptionUsageRecord }
+  ) => void;
   onAuthorizeOutbox: (actionId: string) => void;
   onRollbackOutbox: (actionId: string) => void;
   onNavigate: (view: AppView) => void;
@@ -66,6 +74,8 @@ export const LandingWizard: React.FC<LandingWizardProps> = ({
   receipts,
   gateInput,
   selectedModelId,
+  customModels = [],
+  subscriptionUsage = {},
   outboxActions,
   requestedPresetId,
   sectionRef,
@@ -91,8 +101,26 @@ export const LandingWizard: React.FC<LandingWizardProps> = ({
 
   const [running, setRunning] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [providerStatus, setProviderStatus] =
+    useState<ProviderStatusSnapshot | null>(null);
+  const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
   const [lastResult, setLastResult] =
     useState<ThirtySecondWizardLaunchResult | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/providers/status')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: ProviderStatusSnapshot | null) => {
+        if (active && data) setProviderStatus(data);
+      })
+      .catch(() => {
+        // Offline / static fallback
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!requestedPresetId) return;
@@ -105,16 +133,19 @@ export const LandingWizard: React.FC<LandingWizardProps> = ({
       setQuery(match.query);
       onSelectModelId(match.recommendedModelId);
       setValidationError(null);
+      setFallbackNotice(null);
       setStep(1);
     }
   }, [requestedPresetId, onSelectModelId]);
 
   const activeModels = useMemo(
-    () =>
-      SOVEREIGN_MODEL_CATALOG.filter((m) =>
+    () => [
+      ...customModels,
+      ...SOVEREIGN_MODEL_CATALOG.filter((m) =>
         WIZARD_FEATURED_MODEL_IDS.includes(m.id)
       ),
-    []
+    ],
+    [customModels]
   );
 
   const selectedModel =
@@ -125,8 +156,9 @@ export const LandingWizard: React.FC<LandingWizardProps> = ({
       evaluateModelDeploymentFit({
         modelId: selectedModel.id,
         enableHaru4bVoice: enableHaruVoice,
+        customModels,
       }),
-    [selectedModel.id, enableHaruVoice]
+    [selectedModel.id, enableHaruVoice, customModels]
   );
 
   const liveStagedAction = useMemo(() => {
@@ -145,6 +177,61 @@ export const LandingWizard: React.FC<LandingWizardProps> = ({
     setQuery(preset.query);
     onSelectModelId(preset.recommendedModelId);
     setValidationError(null);
+  };
+
+  const getReadinessBadge = (model: ModelProfileSpec): { label: string; ready: boolean } => {
+    if (model.providerId === 'cold-extractive' || model.connectionMode === 'COLD_CONSTITUTION') {
+      return { label: 'ALWAYS READY', ready: true };
+    }
+    if (!providerStatus) return { label: 'CHECKING...', ready: false };
+    if (model.connectionMode === 'APP_SUBSCRIPTION_CLI') {
+      const cliKey =
+        model.cliBinaryName ??
+        (model.providerId === 'anthropic'
+          ? 'claude'
+          : model.providerId === 'gemini'
+            ? 'gemini'
+            : 'codex');
+      return providerStatus.cliBridges?.[cliKey]?.installed
+        ? { label: 'CLI READY', ready: true }
+        : { label: 'SETUP CLI', ready: false };
+    }
+    if (model.connectionMode === 'APP_LOOPBACK_BRIDGE') {
+      return providerStatus.loopbackBridgeReachable?.[model.id]
+        ? { label: 'BRIDGE LIVE', ready: true }
+        : { label: 'BRIDGE OFFLINE', ready: false };
+    }
+    if (model.connectionMode === 'OAUTH_ACCOUNT' || model.providerId === 'openrouter') {
+      if (providerStatus.openrouterOAuthConnected) {
+        return { label: 'OAUTH LINKED', ready: true };
+      }
+      return providerStatus.openrouterConfigured
+        ? { label: 'SECRET READY', ready: true }
+        : { label: 'CONNECT OAUTH', ready: false };
+    }
+    if (model.providerId === 'gemini') {
+      return providerStatus.geminiConfigured
+        ? { label: 'CLOUD KEY READY', ready: true }
+        : { label: 'SET GEMINI KEY', ready: false };
+    }
+    if (model.providerId === 'openai') {
+      return providerStatus.openaiConfigured
+        ? { label: 'CLOUD KEY READY', ready: true }
+        : { label: 'SET OPENAI KEY', ready: false };
+    }
+    if (model.providerId === 'anthropic') {
+      return providerStatus.anthropicConfigured
+        ? { label: 'CLOUD KEY READY', ready: true }
+        : { label: 'SET CLAUDE KEY', ready: false };
+    }
+    if (model.providerId === 'local-llamacpp') {
+      return providerStatus.localLlamaCppReachable
+        ? { label: 'LLAMA.CPP LIVE', ready: true }
+        : { label: 'LOCAL DAEMON', ready: false };
+    }
+    return providerStatus.localOllamaReachable
+      ? { label: 'OLLAMA LIVE', ready: true }
+      : { label: 'LOCAL DAEMON', ready: false };
   };
 
   const handleLaunchWizard = async (e?: React.FormEvent) => {
@@ -169,41 +256,77 @@ export const LandingWizard: React.FC<LandingWizardProps> = ({
     }
 
     setValidationError(null);
+    setFallbackNotice(null);
     setRunning(true);
 
     let remoteAnswerText: string | null = null;
+    let piLoopPasses: number | undefined;
+    let latencyMs: number | undefined;
+    let usageRecord: SubscriptionUsageRecord | undefined;
 
-    if (selectedModel.locality === 'FRONTIER_API') {
-      try {
-        const res = await fetch('/api/mission/synthesize', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            modelId: selectedModel.id,
-            query: query.trim(),
-            piLoopPasses: 1,
-            vaultChunks: [
-              {
-                filename: filename.trim() || 'wizard-note.md',
-                lineStart: 1,
-                lineEnd: 6,
-                docHash: 'sha256:wizard-live-input',
-                text: `${note1.trim()}\n${note2.trim()}`,
-              },
-            ],
-          }),
-        });
-        if (res.ok) {
+    if (selectedModel.locality !== 'COLD_CONSTITUTION') {
+      const readiness = getReadinessBadge(selectedModel);
+      if (providerStatus && !readiness.ready) {
+        setFallbackNotice(
+          isAr
+            ? `تم التنفيذ فورًا عبر محرّك الدستور البارد الموثّق بالسطر لأن (${selectedModel.label}) غير نشط على هذا الخادم حاليًا.`
+            : `${selectedModel.label} is not currently linked/running (${readiness.label})—executed deterministic Cold Extractive synthesis locally with SHA-256 line citations.`
+        );
+      } else {
+        try {
+          const res = await fetch('/api/mission/synthesize', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Requested-With': 'bizra-node0-client',
+            },
+            body: JSON.stringify({
+              modelId: selectedModel.id,
+              customProfile: selectedModel.isCustom ? selectedModel : undefined,
+              query: query.trim(),
+              usePiLoop:
+                selectedModel.supportsPiLoopAdapter ||
+                selectedModel.locality === 'FRONTIER_API' ||
+                selectedModel.providerId === 'local-llamacpp',
+              language: isAr ? 'ar' : 'en',
+              vaultChunks: [
+                {
+                  filename: filename.trim() || 'wizard-note.md',
+                  lineStart: 1,
+                  lineEnd: 6,
+                  docHash: 'sha256:wizard-live-input',
+                  text: `${note1.trim()}\n${note2.trim()}`,
+                },
+              ],
+            }),
+          });
           const data = (await res.json()) as {
             ok?: boolean;
+            detail?: string;
             answerText?: string;
+            piLoopPasses?: number;
+            latencyMs?: number;
+            usageRecord?: SubscriptionUsageRecord;
           };
-          if (data.ok && data.answerText) {
+          if (res.ok && data.ok && data.answerText) {
             remoteAnswerText = data.answerText;
+            piLoopPasses = data.piLoopPasses;
+            latencyMs = data.latencyMs;
+            usageRecord = data.usageRecord;
+          } else {
+            setFallbackNotice(
+              isAr
+                ? 'تم التبديل بسلاسة إلى محرّك الدستور البارد الموثّق بالسطر لأن الخادم المحلي/السحابي غير متاح حاليًا.'
+                : `${selectedModel.label} unavailable—used Cold Extractive grounded synthesis (${data.detail || 'route inactive'}).`
+            );
           }
+        } catch {
+          setFallbackNotice(
+            isAr
+              ? 'تم التبديل بسلاسة إلى التحقق المحلّي الدقيق دون اتصال.'
+              : 'External model endpoint unreachable—used Cold Extractive deterministic synthesis locally.'
+          );
         }
-      } catch {
-        // Fallback smoothly to deterministic Cold Constitution synthesis below
       }
     }
 
@@ -215,8 +338,11 @@ export const LandingWizard: React.FC<LandingWizardProps> = ({
       note2,
       query,
       modelId: selectedModel.id,
+      customProfile: selectedModel.isCustom ? selectedModel : undefined,
       enableHaru4bVoice: enableHaruVoice,
       remoteAnswerText,
+      piLoopPasses,
+      latencyMs,
       persona,
       tasks,
       receipts,
@@ -225,7 +351,7 @@ export const LandingWizard: React.FC<LandingWizardProps> = ({
     });
 
     setLastResult(launched);
-    onCommitWizardLaunch(launched);
+    onCommitWizardLaunch({ ...launched, usageRecord });
     setStep(3);
     setRunning(false);
   };
@@ -449,6 +575,23 @@ export const LandingWizard: React.FC<LandingWizardProps> = ({
               const active = model.id === selectedModel.id;
               const isLocal = model.locality === 'LOCAL_EDGE';
               const isCold = model.locality === 'COLD_CONSTITUTION';
+              const badge = getReadinessBadge(model);
+              const quota = evaluateSubscriptionQuota({
+                model,
+                usageMap: subscriptionUsage,
+              });
+              const modeLabel =
+                model.connectionMode === 'APP_SUBSCRIPTION_CLI'
+                  ? 'SUBSCRIPTION CLI'
+                  : model.connectionMode === 'APP_LOOPBACK_BRIDGE'
+                    ? 'LOOPBACK BRIDGE'
+                    : model.connectionMode === 'OAUTH_ACCOUNT'
+                      ? 'OAUTH ACCOUNT'
+                      : isLocal
+                        ? 'LOCAL HARDWARE'
+                        : isCold
+                          ? 'ZERO-MODEL EXACT'
+                          : 'SERVER PROXY API';
               return (
                 <button
                   key={model.id}
@@ -467,13 +610,11 @@ export const LandingWizard: React.FC<LandingWizardProps> = ({
                           isLocal || isCold ? 'text-[#7BA098]' : 'text-[#C9A962]'
                         }
                       >
-                        {isLocal
-                          ? 'LOCAL HARDWARE'
-                          : isCold
-                            ? 'ZERO-MODEL EXACT'
-                            : 'SERVER PROXY API'}
+                        {modeLabel}
                       </span>
-                      <span className="text-[#9A927B]">{model.activeParamsSummary}</span>
+                      <span className={badge.ready ? 'text-[#7BA098]' : 'text-[#D4A574]'}>
+                        {badge.label}
+                      </span>
                     </div>
                     <h3 className="mt-1.5 text-sm font-semibold text-[#F4EFE3]">
                       {model.label}
@@ -485,8 +626,9 @@ export const LandingWizard: React.FC<LandingWizardProps> = ({
 
                   <p className="mt-3 border-t border-[var(--rule)] pt-2 font-mono-tabular text-[11px] text-[#C8BFA7]">
                     {model.supportsPiLoopAdapter
-                      ? 'Hugging Face Pi-Loop Adapter Ready'
-                      : model.quantization}
+                      ? `${model.activeParamsSummary} · Pi-Loop Adapter`
+                      : `${model.activeParamsSummary} · ${model.quantization}`}
+                    {quota.cap !== null ? ` · ${quota.usedToday}/${quota.cap}` : ''}
                   </p>
                 </button>
               );
@@ -508,6 +650,16 @@ export const LandingWizard: React.FC<LandingWizardProps> = ({
               <p className="text-xs leading-relaxed text-[#C8BFA7]">
                 {deploymentFit.advisory}
               </p>
+              {providerStatus?.hostTelemetry && (
+                <p className="font-mono-tabular text-[11px] text-[#7BA098]">
+                  Live Host: {providerStatus.hostTelemetry.cpuCores} CPU ·{' '}
+                  {providerStatus.hostTelemetry.freeRamGb.toFixed(1)}/
+                  {providerStatus.hostTelemetry.totalRamGb.toFixed(1)} GB RAM free ·{' '}
+                  {providerStatus.hostTelemetry.gpuName
+                    ? providerStatus.hostTelemetry.gpuName
+                    : `${providerStatus.hostTelemetry.cpuModel} (${providerStatus.hostTelemetry.source})`}
+                </p>
+              )}
               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                 <label className="inline-flex items-center gap-2 text-xs text-[#F4EFE3] cursor-pointer">
                   <input
@@ -521,19 +673,30 @@ export const LandingWizard: React.FC<LandingWizardProps> = ({
                   </span>
                 </label>
 
-                <button
-                  type="button"
-                  onClick={() => setShowModelfile((prev) => !prev)}
-                  className="inline-flex items-center gap-1 font-mono-tabular text-[11px] text-[#C9A962] underline underline-offset-4"
-                >
-                  <Terminal className="h-3 w-3" aria-hidden="true" />
-                  {showModelfile ? 'Hide Modelfile / CLI' : 'Inspect Ollama / HF Modelfile'}
-                </button>
+                <div className="flex flex-wrap items-center gap-4">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('dema')}
+                    className="font-mono-tabular text-[11px] font-semibold text-[#7BA098] underline underline-offset-4 hover:text-[#F4EFE3]"
+                  >
+                    {isAr
+                      ? 'ربط اشتراك أو موديل متقدّم ←'
+                      : 'Add Subscription / Frontier Model →'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowModelfile((prev) => !prev)}
+                    className="inline-flex items-center gap-1 font-mono-tabular text-[11px] text-[#C9A962] underline underline-offset-4"
+                  >
+                    <Terminal className="h-3 w-3" aria-hidden="true" />
+                    {showModelfile ? 'Hide Modelfile / CLI' : 'Inspect Ollama / HF Modelfile'}
+                  </button>
+                </div>
               </div>
 
               {showModelfile && (
                 <pre className="mt-2 overflow-x-auto border border-[var(--rule)] bg-[#070C18] p-3 font-mono-tabular text-[11px] text-[#7BA098]">
-                  {buildModelfileSnippet(selectedModel.id)}
+                  {buildModelfileSnippet(selectedModel.id, customModels)}
                 </pre>
               )}
             </div>
@@ -541,14 +704,22 @@ export const LandingWizard: React.FC<LandingWizardProps> = ({
             <div className="flex flex-col justify-between border border-[var(--rule)] bg-[#020408] p-4 lg:col-span-4 space-y-3">
               <div className="space-y-1">
                 <div className="text-xs font-medium text-[#F4EFE3]">
-                  {selectedModel.locality === 'FRONTIER_API'
-                    ? 'Server-Proxied Frontier Mode'
-                    : 'Private Zero-Cloud Mode'}
+                  {selectedModel.connectionMode === 'APP_SUBSCRIPTION_CLI' ||
+                  selectedModel.connectionMode === 'APP_LOOPBACK_BRIDGE' ||
+                  selectedModel.connectionMode === 'OAUTH_ACCOUNT'
+                    ? 'App Subscription / OAuth Account Mode'
+                    : selectedModel.locality === 'FRONTIER_API'
+                      ? 'Server-Proxied Frontier Mode'
+                      : 'Private Zero-Cloud Mode'}
                 </div>
                 <p className="text-xs text-[#9A927B]">
-                  {selectedModel.locality === 'FRONTIER_API'
-                    ? 'Uses server-side env secret on Express (/api/mission/synthesize); never asks for keys in the browser.'
-                    : 'Zero prompts or documents leave your node; answers bind strictly to your Vault SHA-256 lines.'}
+                  {selectedModel.connectionMode === 'APP_SUBSCRIPTION_CLI' ||
+                  selectedModel.connectionMode === 'APP_LOOPBACK_BRIDGE' ||
+                  selectedModel.connectionMode === 'OAUTH_ACCOUNT'
+                    ? 'Uses your linked subscription CLI, loopback bridge, or OpenRouter OAuth PKCE token cleanly with daily cap tracking.'
+                    : selectedModel.locality === 'FRONTIER_API'
+                      ? 'Uses server-side env secret on Express (/api/mission/synthesize); never asks for keys in the browser.'
+                      : 'Zero prompts or documents leave your node; answers bind strictly to your Vault SHA-256 lines.'}
                 </p>
               </div>
 
@@ -605,12 +776,20 @@ export const LandingWizard: React.FC<LandingWizardProps> = ({
             </div>
           ) : (
             <div className="grid gap-5 lg:grid-cols-12 items-start">
+              {fallbackNotice && (
+                <div className="lg:col-span-12 border border-[#AD914F]/60 bg-[#0F1626] px-4 py-2.5 font-mono-tabular text-[11px] text-[#C8BFA7]">
+                  {fallbackNotice}
+                </div>
+              )}
               {/* Left: Cited Grounded Answer */}
               <div className="border border-[var(--rule)] bg-[#020408] p-5 lg:col-span-7 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 font-mono-tabular text-xs border-b border-[var(--rule)] pb-3">
                   <span className="inline-flex items-center gap-1.5 text-[#7BA098] font-semibold">
                     <ShieldCheck className="h-4 w-4" aria-hidden="true" />
                     K1–K7 {lastResult.kGatePassed}/{lastResult.kGateTotal} PASSED · Belnap {lastResult.belnapTruth}
+                    {typeof lastResult.turn.latencyMs === 'number'
+                      ? ` · ${lastResult.turn.latencyMs}ms`
+                      : ''}
                   </span>
                   <span className="text-[#C9A962]">
                     Vault Hash: {lastResult.document.contentHash.slice(0, 19)}...
@@ -677,6 +856,19 @@ export const LandingWizard: React.FC<LandingWizardProps> = ({
                         <span className="text-[#9A927B]">Safety Guarantee: </span>
                         <span>{liveStagedAction.reversibilityNote}</span>
                       </div>
+                      {liveStagedAction.diskRealizedPath && (
+                        <div className="font-mono-tabular text-[11px] text-[#7BA098]">
+                          Disk Sandbox: {liveStagedAction.diskRealizedPath}
+                          {typeof liveStagedAction.diskBytes === 'number'
+                            ? ` (${liveStagedAction.diskBytes} B)`
+                            : ''}
+                        </div>
+                      )}
+                      {liveStagedAction.diskSha256 && (
+                        <div className="font-mono-tabular text-[11px] text-[#7BA098]">
+                          Disk SHA-256: {liveStagedAction.diskSha256.slice(0, 26)}...
+                        </div>
+                      )}
                       {liveStagedAction.receiptHash && (
                         <div className="font-mono-tabular text-[11px] text-[#7BA098]">
                           Sealed Receipt: {liveStagedAction.receiptHash.slice(0, 26)}...
